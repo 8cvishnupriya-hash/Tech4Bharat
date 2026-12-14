@@ -148,7 +148,7 @@ flowchart LR
 |---|---|
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
 | [`Tech4bharat ppt.pdf`](Tech4bharat%20ppt.pdf) | The pitch slides |
-| [`Plug-and-Learn_Pitch_Video (online-video-cutter.com).mp4`](<Plug-and-Learn_Pitch_Video%20(online-video-cutter.com).mp4>) | The pitch film |
+| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
 | [`index.html`](index.html) | A saved Gemini shell. Not the product |
 
 ```text
