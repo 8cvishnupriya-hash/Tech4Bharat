@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://tech4bharat-theta.vercel.app"><img alt="Live app" src="https://img.shields.io/badge/live-tech4bharat--theta.vercel.app-1e3a5f?style=for-the-badge"></a>
+  <a href="https://edgecare-cognivista.vercel.app"><img alt="Live app" src="https://img.shields.io/badge/live-edgecare--cognivista.vercel.app-1e3a5f?style=for-the-badge"></a>
   <a href="app/index.html"><img alt="Open the app" src="https://img.shields.io/badge/source-app%2Findex.html-122033?style=for-the-badge"></a>
   <img alt="Offline first" src="https://img.shields.io/badge/offline-first-17803d?style=for-the-badge">
   <img alt="English Hindi Tamil Telugu" src="https://img.shields.io/badge/EN%20%C2%B7%20HI%20%C2%B7%20TA%20%C2%B7%20TE-f5a623?style=for-the-badge&labelColor=1a2332">
@@ -54,7 +54,7 @@ PS 4.3 says the hard part is learning from normal running on unlabelled, ageing 
 - Settings were chosen on B01, then used unchanged on B03, B05 and B12.
 - These recordings have vibration and temperature, not motor current.
 
-See it in the app: **[Proof on real recordings](https://tech4bharat-theta.vercel.app/#/learn)** (`#/learn`). Check the numbers yourself: `node tests/check.js`.
+See it in the app: **[Proof on real recordings](https://edgecare-cognivista.vercel.app/#/learn)** (`#/learn`). Check the numbers yourself: `node tests/check.js`.
 
 Data: KAt-DataCenter, Paderborn University, bearing run-to-failure tests under time-varying operating conditions (Javanmardi et al., PHM Society Europe 2024), CC BY-NC 4.0. Features are computed by [`tools/features.py`](tools/features.py).
 
@@ -102,7 +102,7 @@ Code: [`app/agent.js`](app/agent.js). The reasons are shown in English, हि�
 
 Anyone can open the floor, no login:
 
-**[https://tech4bharat-theta.vercel.app](https://tech4bharat-theta.vercel.app)**
+**[https://edgecare-cognivista.vercel.app](https://edgecare-cognivista.vercel.app)**
 
 ## Open it in thirty seconds
 
