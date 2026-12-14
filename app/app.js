@@ -2,7 +2,7 @@
   if (typeof document === "undefined") return;
 
   var LANGS = { en: "en-IN", hi: "hi-IN", ta: "ta-IN", te: "te-IN" };
-  var VIEWS = ["diagnostics", "ivr", "spares", "mechanics", "cost", "ledger"];
+  var VIEWS = ["diagnostics", "agent", "ivr", "spares", "mechanics", "cost", "ledger"];
   var KEY = "edgecare-v1";
   var pendingFocus = null;
 
@@ -24,14 +24,17 @@
     payResult: null,
     draft: { name: "", kw: "15", rpm: "1440", ie: "IE3" },
     formError: null,
-    notice: ""
+    notice: "",
+    agent: {},
+    learnRec: "B01",
+    learnPos: null
   };
 
   function load() {
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || "null");
       if (!saved) return;
-      ["lang", "snap", "shop", "mech", "profile", "logs", "sms", "hammer", "twins", "pay"].forEach(function (key) {
+      ["lang", "snap", "shop", "mech", "profile", "logs", "sms", "hammer", "twins", "pay", "agent"].forEach(function (key) {
         if (saved[key] != null) state[key] = saved[key];
       });
     } catch (err) { /* keep defaults */ }
@@ -49,7 +52,8 @@
         sms: state.sms,
         hammer: state.hammer,
         twins: state.twins,
-        pay: state.pay
+        pay: state.pay,
+        agent: state.agent
       }));
     } catch (err) { /* private mode */ }
   }
@@ -146,6 +150,7 @@
       profiles: base.profiles || [],
       sampleProfile: base.sampleProfile || "loaded",
       hammer: base.hammer || null,
+      idle: base.idle || "",
       shops: base.shops || []
     };
     var diagnosis = EdgeLogic.diagnose(view);
@@ -193,6 +198,7 @@
     if (page.d.level === "red") return t("ledeUnknown");
     if (page.d.level === "green" && view.learning) return t("ledeLearn");
     if (page.d.level === "green") return tf("ledeGreen", { node: view.node, place: view.place });
+    if (page.d.level === "amber" && page.d.signature === "loose") return tf("ledeLoose", { name: view.name });
     if (page.d.level === "amber") return tf("ledeAmber", { name: view.name, pm: view.pmName, days: view.overdueDays });
     var bad = page.d.bad[0];
     return tf("ledeGrey", { channel: channelLabel(bad), hw: view.sensors[bad].hw });
@@ -288,8 +294,8 @@
   function readHash() {
     var raw = (location.hash || "").replace(/^#\/?/, "");
     var bits = raw.split("/").filter(Boolean);
-    if (bits[0] === "nameplate") {
-      state.view = "nameplate";
+    if (bits[0] === "nameplate" || bits[0] === "learn") {
+      state.view = bits[0];
       return;
     }
     var id = bits[0] || "m01";
@@ -386,6 +392,7 @@
     var show = standby(page);
     var cards = [
       { view: "diagnostics", icon: "activity", title: "diag", body: cardDiag(page), pill: level === "green" ? '<span class="pill pill-green">' + esc(t("pillOk")) + "</span>" : pill(level) },
+      { view: "agent", icon: "activity", title: "agent", body: t("cardAgent"), pill: agentPill(page) },
       { view: "ivr", icon: "phone", title: "ivr", body: t("cardIvr"), pill: '<span class="pill pill-grey">' + esc(t("pillVoice")) + "</span>" },
       { view: "spares", icon: "box", title: "spares", body: show.shop ? tf(level === "green" ? "cardSpareStandby" : "cardSpare", { shop: show.shop.name, km: show.shop.km, part: page.view.sku || page.view.partName, price: EdgeLogic.inr(show.shop.price) }) : t("cardSpareOff"), pill: '<span class="pill pill-green">' + esc(tf("pillStock", { n: page.view.shops.length })) + "</span>" },
       { view: "mechanics", icon: "wrench", title: "mechs", body: show.mech ? tf("cardMech", { name: show.mech.name, km: show.mech.km, min: show.mech.etaMin, fee: EdgeLogic.inr(show.mech.fee) }) : t("cardMechOff"), pill: show.mech ? '<span class="pill pill-green">' + esc(tf("pillEta", { n: show.mech.etaMin })) + "</span>" : '<span class="pill pill-grey">' + esc(t("pillIdle")) + "</span>" },
@@ -400,12 +407,13 @@
       '<div class="actions"><button class="btn btn-navy" type="button" data-go="' + machineHash(id, "diagnostics") + '">' + esc(t("openDiag")) + '</button><button class="btn btn-orange" type="button" data-act="listen">' + ICONS.speaker + esc(t("listen")) + "</button></div>" +
       (state.caption ? '<p class="caption" id="caption">' + esc(state.caption) + "</p>" : "") +
       "</section>" +
-      '<div class="section-head"><h2>' + esc(t("modules")) + "</h2><span>" + esc(tf("moduleCount", { n: 6 })) + "</span></div>" +
+      '<div class="section-head"><h2>' + esc(t("modules")) + "</h2><span>" + esc(tf("moduleCount", { n: cards.length })) + "</span></div>" +
       '<div class="modules">' + cards.map(function (card) {
         return '<button class="card" type="button" data-go="' + machineHash(id, card.view) + '"><span class="card-top"><span class="ico">' + ICONS[card.icon] + "</span>" + card.pill + '</span><span class="card-title">' + esc(t(card.title)) + "</span><p>" + esc(card.body) + '</p><span class="card-foot"><span>' + esc(t("viewDetails")) + '</span><span class="go" aria-hidden="true">' + ICONS.arrow + "</span></span></button>";
       }).join("") + "</div>" +
       (page.base.note ? '<p class="caption">' + esc(page.base.note) + "</p>" : "") +
       '<div class="home-links"><button class="text-btn" type="button" data-go="#/nameplate">' + esc(t("add")) + "</button>" +
+      '<button class="text-btn" type="button" data-go="#/learn">' + esc(t("proofLink")) + "</button>" +
       (page.view.twin ? '<button class="text-btn" type="button" data-act="remove">' + esc(t("remove")) + "</button>" : "") + "</div>";
   }
 
@@ -458,15 +466,17 @@
         return '<article class="stat"><em>' + esc(sensor.name + " (" + sensor.hw + ")") + '</em><strong class="' + klass + '">' + esc(sensorLine(sensor)) + "</strong><p>" + esc(limit) + "</p><p>" + esc(deltaText(page, key)) + "</p></article>";
       }).join("") + "</div>" +
       '<article class="panel"><h2>' + esc(t(verdictKey)) + "</h2><p>" + esc(explain) + "</p>" +
+      '<p class="fusion"><strong>' + esc(tf("fusionLine", { pattern: t("pat_" + page.d.pattern), conf: Math.round(page.d.confidence * 100) })) + "</strong></p>" +
       '<h3>' + esc(t("ownNormal")) + "</h3><p class=\"note\">" + esc(t("ownHint")) + "</p>" +
       '<label for="profile">' + esc(t("profile")) + '</label><select id="profile">' + page.view.profiles.map(function (item) {
         return '<option value="' + esc(item.id) + '"' + (page.profile && page.profile.id === item.id ? " selected" : "") + ">" + esc(t(item.label)) + "</option>";
       }).join("") + "</select>" + warn +
       "<h3>" + esc(t("cross")) + '</h3><ul class="check">' + keys.map(function (key) {
         var sensor = page.view.sensors[key];
-        return "<li><strong>" + esc(sensor.hw + " · " + sensor.name) + "</strong><span>" + esc(sensorLine(sensor) + " · " + deltaText(page, key)) + '</span><span class="pill pill-navy">' + esc(tagFor(page, key)) + "</span></li>";
+        var spread = page.d.scores && page.d.scores[key] ? " · " + tf("spreadLine", { n: page.d.scores[key] > 0 ? "+" + page.d.scores[key] : page.d.scores[key] }) : "";
+        return "<li><strong>" + esc(sensor.hw + " · " + sensor.name) + "</strong><span>" + esc(sensorLine(sensor) + " · " + deltaText(page, key) + spread) + '</span><span class="pill pill-navy">' + esc(tagFor(page, key)) + "</span></li>";
       }).join("") + "</ul></article>" +
-      '<div class="actions"><button class="btn btn-navy" type="button" data-go="' + machineHash(id, "spares") + '">' + esc(t("findPart")) + '</button><button class="btn btn-orange" type="button" data-go="' + machineHash(id, "mechanics") + '">' + esc(t("findMech")) + "</button>" +
+      '<div class="actions"><button class="btn btn-orange" type="button" data-go="' + machineHash(id, "agent") + '">' + esc(t("agent")) + '</button><button class="btn btn-navy" type="button" data-go="' + machineHash(id, "spares") + '">' + esc(t("findPart")) + '</button><button class="btn btn-orange" type="button" data-go="' + machineHash(id, "mechanics") + '">' + esc(t("findMech")) + "</button>" +
       (page.view.hammer ? '<button class="btn btn-navy" type="button" data-act="hammer">' + esc(t("hammer")) + "</button>" : "") + "</div>" +
       (state.hammer[id] && page.view.hammer ? '<p class="caption">' + esc(page.view.hammer.loose ? tf("hammerLoose", { base: page.view.hammer.baselineHz, sample: page.view.hammer.sampleHz }) : tf("hammerOk", { base: page.view.hammer.baselineHz, sample: page.view.hammer.sampleHz })) + "</p>" : "");
   }
@@ -586,17 +596,196 @@
       [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return "<li>" + esc(t("inn" + n)) + "</li>"; }).join("") + "</ol></details>";
   }
 
+  function agentContext(page) {
+    var a = state.agent[page.view.id] || {};
+    var after = null;
+    if (a.repaired) {
+      // Prototype: the reading after the repair is the machine's earlier healthy sample, or its own baseline.
+      var healthy = page.base.snapshots ? page.base.snapshots.filter(function (s) { return s.id === "earlier"; })[0] : null;
+      var sensors = healthy ? healthy.sensors : null;
+      if (!sensors && page.profile) {
+        sensors = {};
+        Object.keys(page.view.sensors).forEach(function (k) {
+          sensors[k] = Object.assign({}, page.view.sensors[k], { value: page.profile.baseline[k] });
+        });
+      }
+      after = sensors ? EdgeLogic.diagnose(Object.assign({}, page.view, { sensors: sensors, pmOverdue: false })) : null;
+    }
+    return EdgeAgent.run({
+      machine: page.view,
+      diagnosis: page.d,
+      shops: page.view.shops,
+      mechanics: EDGE_DATA.mechanics,
+      hammer: page.view.hammer,
+      idleWindow: page.view.idle,
+      approved: a.approved == null ? null : a.approved,
+      repaired: !!a.repaired,
+      after: after
+    });
+  }
+
+  function agentPill(page) {
+    var r = agentContext(page);
+    if (r.waiting) return '<span class="pill pill-orange">' + esc(t("agentWaiting")) + "</span>";
+    return '<span class="pill pill-green">' + esc(t("agentDone")) + "</span>";
+  }
+
+  function stepResult(step) {
+    var r = step.result || {};
+    switch (step.tool) {
+      case "readSensors": return tf("r_read", { pattern: t("pat_" + (page_pattern(r))), conf: Math.round((r.confidence || 0) * 100) });
+      case "tapTest": return tf("r_tap", { now: r.nowHz, base: r.baseHz });
+      case "decide": return r.action === "recheck" ? tf("act_recheck", { when: r.when }) : t("act_" + r.action);
+      case "findPart": return r.shop ? tf("r_part", { part: r.part, shop: r.shop, km: r.km, price: EdgeLogic.inr(r.price) }) : tf("r_noPart", { part: r.part });
+      case "pickMechanic": return step.result ? tf("r_mech", { name: r.name, min: r.etaMin, fee: EdgeLogic.inr(r.fee) }) : "";
+      case "schedule": return r.when;
+      case "askOwner": return tf("agentCost", { cost: EdgeLogic.inr(r.cost) }) + t(r.stop ? "agentStop" : "agentNoStop");
+      case "ownerApproved":
+      case "ownerDeclined": return tf("agentCost", { cost: EdgeLogic.inr(r.cost) });
+      case "sendSms": return tf("r_sms", { name: r.to });
+      case "verifyRepair": return t(r.ok ? "r_verifyOk" : "r_verifyBad");
+      case "closeTicket": return tf("r_closed", { cost: EdgeLogic.inr(r.cost) });
+      default: return "";
+    }
+  }
+
+  function page_pattern(r) {
+    return r.pattern || (r.level === "green" ? "normal" : "machine");
+  }
+
+  function agentPage(page) {
+    var id = page.view.id;
+    var run = agentContext(page);
+    var steps = run.steps.map(function (step, i) {
+      var klass = step.kind === "wait" ? "step step-wait" : step.kind === "owner" ? "step step-owner" : "step";
+      return '<li class="' + klass + '"><span class="step-n">' + (i + 1) + '</span><div><strong>' + esc(t("t_" + step.tool)) + "</strong>" +
+        '<p class="step-result">' + esc(stepResult(step)) + "</p>" +
+        '<p class="step-why">' + esc(t(step.why)) + "</p></div></li>";
+    }).join("");
+    var buttons = "";
+    if (run.waiting === "approval") {
+      buttons = '<button class="btn btn-orange" type="button" data-act="agent-approve">' + esc(t("agentApprove")) + '</button><button class="btn btn-navy" type="button" data-act="agent-decline">' + esc(t("agentDecline")) + "</button>";
+    } else if (run.waiting === "repair") {
+      buttons = '<button class="btn btn-orange" type="button" data-act="agent-repaired">' + esc(t("agentRepaired")) + "</button>";
+    }
+    if (state.agent[id]) buttons += '<button class="btn btn-navy" type="button" data-act="agent-reset">' + esc(t("agentReset")) + "</button>";
+    return back(id) + '<h1 id="page-title" tabindex="-1">' + esc(t("agentTitle")) + "</h1>" +
+      '<p class="meta">' + esc(page.view.name + " · " + page.view.place) + "</p>" +
+      '<p class="note">' + esc(t("agentIntro")) + "</p>" +
+      '<ol class="steps">' + steps + "</ol>" +
+      (buttons ? '<div class="actions">' + buttons + "</div>" : "") +
+      '<p class="note">' + esc(t("agentSim")) + "</p>";
+  }
+
+  function clockOf(rec, t) {
+    var p = rec.start.split(":").map(Number);
+    var x = p[0] * 3600 + p[1] * 60 + p[2] + t;
+    return [Math.floor(x / 3600) % 24, Math.floor(x / 60) % 60, Math.floor(x % 60)].map(function (v) { return String(v).padStart(2, "0"); }).join(":");
+  }
+
+  var learnCache = {};
+  function learnResult(rec) {
+    if (!learnCache[rec.id]) {
+      var windows = EdgeLearn.fromRecording(rec);
+      var result = EdgeLearn.replay(windows);
+      var fixed = windows.filter(function (w) { return w.temp > 75 && w.speed >= EdgeLearn.DEFAULTS.runSpeed; })[0];
+      learnCache[rec.id] = { windows: windows, result: result, summary: EdgeLearn.summary(rec, result), fixed: fixed ? Math.round((fixed.t - windows[0].t) / 60) : null };
+    }
+    return learnCache[rec.id];
+  }
+
+  function learnChart(rec, L, pos) {
+    var W = 640, H = 200, P = 34;
+    var w = L.windows, rows = L.result.rows;
+    var t0 = w[0].t, t1 = w[w.length - 1].t;
+    var maxZ = 40;
+    function x(tt) { return P + (tt - t0) / (t1 - t0 || 1) * (W - P - 8); }
+    function yz(z) { var v = Math.log10(1 + Math.max(0, Math.min(z, maxZ))) / Math.log10(1 + maxZ); return H - 22 - v * (H - 40); }
+    var learnEnd = L.result.base ? x(L.result.base.learnedUntil) : P;
+    var pts = [], dots = "";
+    rows.forEach(function (r) {
+      if (r.phase !== "monitor") return;
+      pts.push(x(r.t).toFixed(1) + "," + yz(r.vibZ).toFixed(1));
+      if (r.level === "red" || r.level === "amber") dots += '<circle cx="' + x(r.t).toFixed(1) + '" cy="' + (H - 14) + '" r="2" class="lv-' + r.level + '"/>';
+    });
+    var cursor = pos != null ? '<line x1="' + x(w[pos].t).toFixed(1) + '" x2="' + x(w[pos].t).toFixed(1) + '" y1="10" y2="' + (H - 18) + '" class="cursor"/>' : "";
+    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(t("learnChartTitle")) + '">' +
+      '<rect x="' + P + '" y="10" width="' + Math.max(0, learnEnd - P).toFixed(1) + '" height="' + (H - 32) + '" class="learn-band"/>' +
+      '<text x="' + (P + 4) + '" y="24" class="lbl">' + esc(t("learnPhase")) + "</text>" +
+      '<line x1="' + P + '" x2="' + (W - 8) + '" y1="' + yz(4).toFixed(1) + '" y2="' + yz(4).toFixed(1) + '" class="th-watch"/>' +
+      '<line x1="' + P + '" x2="' + (W - 8) + '" y1="' + yz(8).toFixed(1) + '" y2="' + yz(8).toFixed(1) + '" class="th-alarm"/>' +
+      [0, 4, 8, 40].map(function (z) { return '<text x="' + (P - 4) + '" y="' + (yz(z) + 4).toFixed(1) + '" class="ax" text-anchor="end">' + z + "</text>"; }).join("") +
+      '<polyline points="' + pts.join(" ") + '" class="zline"/>' + dots + cursor +
+      '<text x="' + P + '" y="' + (H - 2) + '" class="ax">' + esc(rec.start) + '</text><text x="' + (W - 8) + '" y="' + (H - 2) + '" class="ax" text-anchor="end">' + esc(clockOf(rec, t1)) + "</text></svg>";
+  }
+
+  function tempChart(rec, L) {
+    var W = 640, H = 110, P = 34;
+    var w = L.windows;
+    var t0 = w[0].t, t1 = w[w.length - 1].t;
+    var temps = w.map(function (v) { return v.temp; });
+    var lo = Math.min.apply(null, temps), hi = Math.max.apply(null, temps.concat([80]));
+    function x(tt) { return P + (tt - t0) / (t1 - t0 || 1) * (W - P - 8); }
+    function y(v) { return H - 14 - (v - lo) / (hi - lo || 1) * (H - 26); }
+    var pts = w.map(function (v) { return x(v.t).toFixed(1) + "," + y(v.temp).toFixed(1); }).join(" ");
+    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(t("learnTempTitle")) + '">' +
+      '<line x1="' + P + '" x2="' + (W - 8) + '" y1="' + y(75).toFixed(1) + '" y2="' + y(75).toFixed(1) + '" class="th-fixed"/><text x="' + (W - 8) + '" y="' + (y(75) - 4).toFixed(1) + '" class="ax" text-anchor="end">75 °C</text>' +
+      '<polyline points="' + pts + '" class="tline"/>' +
+      [lo, hi].map(function (v) { return '<text x="' + (P - 4) + '" y="' + (y(v) + 4).toFixed(1) + '" class="ax" text-anchor="end">' + Math.round(v) + "</text>"; }).join("") + "</svg>";
+  }
+
+  function learnPage() {
+    var recs = window.EDGE_RECORDINGS || [];
+    var rec = recs.filter(function (r) { return r.id === state.learnRec; })[0] || recs[0];
+    if (!rec) return "<p>No recordings.</p>";
+    var L = learnResult(rec);
+    var n = L.windows.length;
+    var pos = state.learnPos == null || state.learnPos >= n ? n - 1 : state.learnPos;
+    var row = L.result.rows[pos];
+    var stateText;
+    if (row.phase === "learning") stateText = t("learnStateLearning");
+    else if (row.phase === "idle") stateText = t("learnStateIdle");
+    else {
+      var fused = EdgeLearn.fuse(row.vib, row.temp);
+      stateText = t("learnLevel_" + fused.level) + " · " + t("pat_" + fused.pattern) + " · score " + row.vibZ.toFixed(1) +
+        (row.tempExcess != null ? " · " + (row.tempExcess > 0 ? "+" : "") + row.tempExcess.toFixed(1) + " °C vs learned max" : "");
+    }
+    var table = recs.map(function (r) {
+      var R = learnResult(r), S = R.summary;
+      return "<tr><th>" + esc(r.id + " · " + r.date) + "</th><td>" + esc(tf("learnMin", { n: S.learnMinutes })) + "</td><td>" +
+        esc(S.firstWarning != null ? clockOf(r, S.firstWarning) : t("learnNone")) + "</td><td>" +
+        esc(S.firstAlarm != null ? clockOf(r, S.firstAlarm) + " · " + tf("learnBefore", { n: S.alarmLeadMinutes }) : t("learnNone")) + "</td><td>" +
+        esc(r.end + " (" + clockOf(r, S.end) + ")") + "</td><td>" + esc(R.fixed != null ? tf("learnFixedFired", { n: R.fixed }) : t("learnNone")) + "</td></tr>";
+    }).join("");
+    return '<button class="text-btn" type="button" data-go="' + machineHash(state.machineId) + '">' + esc(t("backHome")) + "</button>" +
+      '<h1 id="page-title" tabindex="-1">' + esc(t("learnTitle")) + "</h1>" +
+      "<p>" + esc(t("learnLede")) + "</p>" +
+      '<div class="state-field"><label for="learn-rec">' + esc(t("learnPick")) + '</label><select id="learn-rec">' + recs.map(function (r) {
+        return '<option value="' + esc(r.id) + '"' + (r.id === rec.id ? " selected" : "") + ">" + esc(r.id + " · " + r.date) + "</option>";
+      }).join("") + "</select></div>" +
+      "<h2>" + esc(t("learnChartTitle")) + "</h2>" + learnChart(rec, L, pos) +
+      '<p class="legend-line"><span><span class="sw sw-learn"></span>' + esc(t("learnPhase")) + '</span><span><span class="sw sw-watch"></span>' + esc(t("learnWatch")) + '</span><span><span class="sw sw-alarm"></span>' + esc(t("learnAlarm")) + "</span></p>" +
+      "<h2>" + esc(t("learnTempTitle")) + "</h2>" + tempChart(rec, L) +
+      '<label for="learn-pos">' + esc(t("learnScrub")) + '</label><input id="learn-pos" type="range" min="0" max="' + (n - 1) + '" value="' + pos + '">' +
+      '<p class="caption" role="status">' + esc(tf("learnAt", { clock: clockOf(rec, L.windows[pos].t), state: stateText })) + "</p>" +
+      "<h2>" + esc(t("learnTableTitle")) + '</h2><div class="table-wrap"><table class="plain results"><thead><tr><th>' + esc(t("learnColRec")) + "</th><th>" + esc(t("learnColLearn")) + "</th><th>" + esc(t("learnColWarn")) + "</th><th>" + esc(t("learnColAlarm")) + "</th><th>" + esc(t("learnColEnd")) + "</th><th>" + esc(t("learnColFixed")) + "</th></tr></thead><tbody>" + table + "</tbody></table></div>" +
+      "<h2>" + esc(t("learnHonest")) + '</h2><ul class="honest">' + [1, 2, 3, 4, 5].map(function (k) { return "<li>" + esc(t("learnHonest" + k)) + "</li>"; }).join("") + "</ul>" +
+      '<p class="note">' + esc(t("learnSource")) + "</p>";
+  }
+
   function footer() {
     return '<footer class="site-footer"><div class="tricolor" aria-hidden="true"><i></i><i></i><i></i></div><div class="mast-inner footer-inner"><p class="footer-title">' + esc(t("tagline")) + "</p><p>" + esc(t("footer")) + "</p></div></footer>";
   }
 
   function shell() {
-    var page = state.view === "nameplate" ? null : present(state.machineId);
+    var page = state.view === "nameplate" || state.view === "learn" ? null : present(state.machineId);
     var body;
     if (state.view === "nameplate") body = nameplate();
+    else if (state.view === "learn") body = learnPage();
     else if (!page) body = "<p>" + esc(t("back")) + "</p>";
     else if (state.view === "home") body = home(page);
     else if (state.view === "diagnostics") body = diagnostics(page);
+    else if (state.view === "agent") body = agentPage(page);
     else if (state.view === "ivr") body = ivr(page);
     else if (state.view === "spares") body = spares(page);
     else if (state.view === "mechanics") body = mechanics(page);
@@ -744,6 +933,31 @@
         : tf("hammerOk", { base: machine.view.hammer.baselineHz, sample: machine.view.hammer.sampleHz });
       announce(text);
       render();
+    } else if (action === "agent-approve" || action === "agent-decline") {
+      var mid = state.machineId;
+      var ap = action === "agent-approve";
+      state.agent[mid] = Object.assign({}, state.agent[mid], { approved: ap });
+      var pg = present(mid);
+      var run = agentContext(pg);
+      logsOf(mid).unshift({ tag: "info", title: t("agent"), detail: t(ap ? "t_ownerApproved" : "t_ownerDeclined") + " · " + EdgeLogic.inr(run.cost || 0), age: 0 });
+      if (ap && run.mech) {
+        if (!state.sms[mid]) state.sms[mid] = [];
+        state.sms[mid].unshift({ mode: "agent", text: tf("r_sms", { name: run.mech.name }) + " · " + pg.view.name + (run.shop ? " · " + run.shop.name : "") });
+      }
+      save();
+      announce(t(ap ? "t_ownerApproved" : "t_ownerDeclined"));
+      render({ focus: "#page-title" });
+    } else if (action === "agent-repaired") {
+      state.agent[state.machineId] = Object.assign({}, state.agent[state.machineId], { repaired: true });
+      var done = agentContext(present(state.machineId));
+      if (done.verified) logsOf(state.machineId).unshift({ tag: "resolved", title: t("agent"), detail: t("t_closeTicket") + " · " + EdgeLogic.inr(done.cost || 0), age: 0 });
+      save();
+      announce(t(done.verified ? "r_verifyOk" : "r_verifyBad"));
+      render({ focus: "#page-title" });
+    } else if (action === "agent-reset") {
+      delete state.agent[state.machineId];
+      save();
+      render({ focus: "#page-title" });
     } else if (action === "remove") {
       state.twins = state.twins.filter(function (item) { return item.id !== state.machineId; });
       save();
@@ -770,6 +984,10 @@
       state.profile[state.machineId] = event.target.value;
       save();
       render({ focus: "#profile" });
+    } else if (event.target.id === "learn-rec") {
+      state.learnRec = event.target.value;
+      state.learnPos = null;
+      render({ focus: "#learn-rec" });
     } else if (event.target.id === "state") {
       state.snap[state.machineId] = event.target.value;
       save();
@@ -778,6 +996,11 @@
   });
 
   document.addEventListener("input", function (event) {
+    if (event.target.id === "learn-pos") {
+      state.learnPos = Number(event.target.value);
+      render({ focus: "#learn-pos" });
+      return;
+    }
     if (event.target.id === "kit" || event.target.id === "avoided" || event.target.id === "fee") {
       state.pay[event.target.id] = event.target.value;
     }

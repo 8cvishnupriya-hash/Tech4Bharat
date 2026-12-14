@@ -33,6 +33,7 @@
         sku: "SKF 6205-2RS",
         downtimeLoss: 31700,
         priceSource: "pitch",
+        idle: "Today 2–4 pm, no orders (demo)",
         sampleProfile: "loaded",
         profiles: [
           { id: "loaded", label: "profileLoaded", match: true, baseline: { temp: 62.2, vib: 2.1, current: 10.4 } },
@@ -81,6 +82,7 @@
         pmName: "Lubrication PM",
         overdueDays: 1,
         partName: "Lubrication kit",
+        idle: "Tomorrow 7–9 am, before first shift (demo)",
         sku: "PM-KIT",
         priceSource: "demo",
         sampleProfile: "loaded",
@@ -111,6 +113,7 @@
         line: "Line 1",
         node: "ESP32-NODE-03",
         partName: "Vibration sensor",
+        idle: "Today 1–2 pm, lunch break (demo)",
         sku: "MPU-6050",
         priceSource: "demo",
         downtimeLoss: 0,

@@ -7,6 +7,35 @@
     return "ok";
   }
 
+  // Typical spread of each channel on a healthy machine, used to turn "distance from this
+  // machine's normal" into a score. The replay page learns these from real data instead.
+  const SPREAD = { temp: 5, vib: 0.8, current: 1.5 };
+
+  function baselineOf(machine) {
+    const profiles = machine.profiles || [];
+    const p = profiles.filter(function (x) { return x.id === machine.sampleProfile; })[0] || profiles[0];
+    return p ? p.baseline : null;
+  }
+
+  // How far each channel is from this machine's own normal, in typical spreads (like a z-score).
+  function scores(machine) {
+    const base = baselineOf(machine);
+    const out = {};
+    ["temp", "vib", "current"].forEach(function (key) {
+      const s = machine.sensors[key];
+      out[key] = base && s ? Math.round(((s.value - base[key]) / SPREAD[key]) * 10) / 10 : 0;
+    });
+    return out;
+  }
+
+  /*
+   * Sensor fusion. Each channel is checked against its limit and against this machine's normal.
+   * The pattern across channels decides what it means, with a confidence:
+   *  - temperature + vibration + current together: failing bearing (high confidence)
+   *  - two channels: a real machine fault of unknown type
+   *  - one channel alone: either an early fault or a faulty sensor. The tap test separates them:
+   *    a loose or cracked structure rings at a lower frequency; a normal ring points at the sensor.
+   */
   function diagnose(machine) {
     const keys = ["temp", "vib", "current"];
     const flags = {};
@@ -14,27 +43,47 @@
       flags[key] = channelFlag(machine.sensors[key]);
     });
     const bad = keys.filter(function (key) { return flags[key] === "bad"; });
+    const z = scores(machine);
     let level;
     let kind;
     let signature;
+    let pattern;
+    let confidence;
     if (bad.length >= 2) {
       level = "red";
       kind = "machine";
       signature = flags.temp === "bad" && flags.vib === "bad" && flags.current === "bad" ? "bearing" : "unknown";
+      pattern = signature === "bearing" ? "bearing" : "machine";
+      confidence = signature === "bearing" ? 0.9 : 0.7;
     } else if (bad.length === 1) {
-      level = "grey";
-      kind = "sensor";
-      signature = bad[0];
+      const loose = machine.hammer ? machine.hammer.loose : null;
+      if (bad[0] === "vib" && loose === true) {
+        level = "amber";
+        kind = "early";
+        signature = "loose";
+        pattern = "looseness";
+        confidence = 0.7;
+      } else {
+        level = "grey";
+        kind = "sensor";
+        signature = bad[0];
+        pattern = "sensor";
+        confidence = loose === false ? 0.75 : 0.55;
+      }
     } else if (machine.pmOverdue || machine.trend === "worsening") {
       level = "amber";
       kind = "early";
       signature = machine.pmOverdue ? "pm" : "trend";
+      pattern = signature;
+      confidence = 0.6;
     } else {
       level = "green";
       kind = "healthy";
       signature = "normal";
+      pattern = "normal";
+      confidence = 0.9;
     }
-    return { level: level, kind: kind, signature: signature, bad: bad, flags: flags };
+    return { level: level, kind: kind, signature: signature, bad: bad, flags: flags, scores: z, pattern: pattern, confidence: confidence };
   }
 
   function inr(n) {
@@ -78,6 +127,7 @@
   root.EdgeLogic = {
     channelFlag: channelFlag,
     diagnose: diagnose,
+    scores: scores,
     inr: inr,
     payback: payback,
     matchCatalog: matchCatalog,

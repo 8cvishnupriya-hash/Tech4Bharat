@@ -37,6 +37,67 @@ That is the pitch example, stored on the device. Other shops and the other two m
 
 ---
 
+## Tested on real recordings, with no fault labels
+
+PS 4.3 says the hard part is learning from normal running on unlabelled, ageing machines. EdgeCare's learner was run on four real bearing tests from Paderborn University, run until failure while speed and load kept changing. It learns each bearing's own normal from its first **30 minutes** of running, then watches. It never sees a fault label.
+
+| Recording | First warning | Fault alarm | How the test ended | Old fixed 75 °C limit |
+|---|---|---|---|---|
+| B01 | 10:06:44 | 10:07:03, **52 min before the end** | Bearing temperature limit | Fired 19 min after start, bearing healthy |
+| B03 | 18:03:16 | 18:05:32, **18 min before the end** | Housing above 110 °C | Fired 10 min after start, bearing healthy |
+| B05 | 12:24:51 (36 s, cleared itself) | 13:49:52 | Test-rig error, not a bearing failure | Fired 25 min after start |
+| B12 | none | **missed** | Accelerometer limit | Fired 51 min after start |
+
+- **2 of 3 failures caught early.** These are accelerated tests that fail in hours. On a real machine the same change builds over days or weeks.
+- **B12 was missed.** Its vibration already varied a lot while learning, so the slow rise never stood out.
+- **No false stops on healthy running** in B01 and B03. The old fixed limit would have stopped every one of these bearings while it was healthy.
+- Settings were chosen on B01, then used unchanged on B03, B05 and B12.
+- These recordings have vibration and temperature, not motor current.
+
+See it in the app: **[Proof on real recordings](https://tech4bharat-theta.vercel.app/#/learn)** (`#/learn`). Check the numbers yourself: `node tests/check.js`.
+
+Data: KAt-DataCenter, Paderborn University, bearing run-to-failure tests under time-varying operating conditions (Javanmardi et al., PHM Society Europe 2024), CC BY-NC 4.0. Features are computed by [`tools/features.py`](tools/features.py).
+
+### How it learns
+
+1. Ignore idle and warm-up (below 1,500 rpm).
+2. For each vibration feature (RMS, high band, mid band), fit *log(feature) = a + b·log(speed) + c·log(load)* on the learning windows. "Normal" means normal **for this speed and this load**.
+3. Score new readings by how far they are from that, in robust spreads (median and MAD). Crest factor and kurtosis catch impacts from a damaged race.
+4. Heat counts only when vibration is also unusual. Machines warm up for hours after a start; heat alone is not a fault.
+5. A level is raised only if it holds in 3 of the last 5 readings, so one noisy reading does not stop a machine.
+
+Code: [`app/learn.js`](app/learn.js).
+
+## The EdgeCare Agent
+
+Open **EdgeCare Agent** on any machine (`#/m01/agent`). It works through the problem in steps and shows why at each one:
+
+1. **Read sensors**: the fused diagnosis and its confidence.
+2. **Run a tap test** when only one channel is unusual, to tell a loose machine apart from a faulty sensor.
+3. **Decide**: replace the part, replace the sensor, tighten bolts, do the PM, or watch.
+4. **Find the part**: cheapest in-stock shop once travel is counted.
+5. **Pick a mechanic**: lowest fee once waiting time is counted.
+6. **Schedule** in the idle window when the machine can keep running.
+7. **Ask the owner.** The agent never stops a machine or spends money on its own.
+8. **Message the mechanic** (queued as SMS), **verify the repair** against the machine's normal, and **close the ticket** in the ledger.
+
+Code: [`app/agent.js`](app/agent.js). The reasons are shown in English, हिन्दी, தமிழ், తెలుగు.
+
+## What is real and what is simulated
+
+| Part | Status |
+|---|---|
+| Learning normal and detecting faults | **Real**, tested on the four Paderborn recordings above |
+| Sensor fusion, confidence, sensor-vs-machine check | **Real code**, run on the stored machine snapshots |
+| Agent steps, choices and approval | **Real code**, runs offline in the browser |
+| M-01, M-02, M-03 sensor readings | Stored snapshots, not a live feed |
+| Shops, mechanics, idle windows | Demo data, labelled in the app |
+| SMS to the mechanic | Drafted on the device, not sent |
+| Reading after a repair | The machine's earlier healthy sample |
+| ESP32 hardware | Built earlier with DS18B20, MPU6050 and INA219; not connected to this app |
+
+---
+
 ## See it live
 
 Anyone can open the floor, no login:
@@ -64,9 +125,11 @@ Then open [http://127.0.0.1:8080/app/](http://127.0.0.1:8080/app/).
 1. Land on **M-01 · CNC Lathe #02**. State is **Normal Healthy**.
 2. Switch State to **Machine Fault**. The colour goes red. The rupees appear for real.
 3. Open diagnostics. Temperature, vibration, and current rose together. That is bearing wear, not a loose sensor.
-4. Press **1** on the 2G keypad. An SMS is queued on this device: delivery from Sri Murugan Spares.
-5. Switch language. English, हिन्दी, தமிழ், తెలుగు. The verdict does not change. The words do.
-6. **New machine**. Type a nameplate. 15 kW, 1440 rpm, IE3 matches frame 160L on the on-device catalog. Confirm it on the metal plate.
+4. Open **EdgeCare Agent**. It reads the sensors, picks the bearing and the mechanic, and asks you. Approve, then **Mark repair done**: it checks the readings are back to normal and closes the ticket.
+5. Press **1** on the 2G keypad. An SMS is queued on this device: delivery from Sri Murugan Spares.
+6. Switch language. English, हिन्दी, தமிழ், తెలుగు. The verdict does not change. The words do.
+7. **New machine**. Type a nameplate. 15 kW, 1440 rpm, IE3 matches frame 160L on the on-device catalog. Confirm it on the metal plate.
+8. **Proof on real recordings** (bottom of the home page). Pick a recording and move the slider to watch it learn, warn, then alarm.
 
 ---
 
@@ -109,22 +172,25 @@ Then open [http://127.0.0.1:8080/app/](http://127.0.0.1:8080/app/).
 
 ## How a colour is earned
 
-The colour comes from absolute safe limits. A profile switch (1440 rpm loaded against 1200 rpm light) changes the deltas and can warn you that the baselines do not match. It does not repaint the verdict.
+Each channel is checked against its safe limit and against this machine's own normal (shown as "× the usual spread"). The pattern across channels decides the meaning and a confidence.
 
-| Colour | Rule | Action |
-|---|---|---|
-| Green | Every channel inside its limit | No dispatch |
-| Amber | Still inside the limits, and a PM is overdue or the trend is worsening | Plan the idle window |
-| Red | Two or more channels outside their limits | Stop and inspect |
-| Red, bearing | Temperature, vibration, **and** current are all bad | Spindle bearing. Not a sensor |
-| Grey | Exactly one channel is bad | Check that sensor. Leave the machine running |
+| Colour | Pattern | Confidence | Action |
+|---|---|---|---|
+| Green | Every channel inside its limit | 90% | No dispatch |
+| Amber | Inside the limits, and a PM is overdue or the trend is worsening | 60% | Plan the idle window |
+| Amber, loose | Only vibration is high, and the tap test rings lower than normal | 70% | Tighten bolts in the idle window |
+| Red | Two channels outside their limits | 70% | Stop and inspect |
+| Red, bearing | Temperature, vibration **and** current together | 90% | Spindle bearing, not a sensor |
+| Grey | One channel high, the other two normal, tap test normal | 75% | Check that sensor. Leave the machine running |
 
 ```mermaid
 flowchart LR
-  A[Edge snapshot on this device] --> B{How many channels are outside the safe limit?}
-  B -->|None| C[Green or amber]
-  B -->|One| D[Grey · sensor]
-  B -->|Two, not all three| E[Red · type unknown]
+  A[Readings] --> B{Which channels moved away from normal?}
+  B -->|None| C[Green, or amber if PM is due]
+  B -->|One| T{Tap test}
+  T -->|Rings low| L[Amber · loose]
+  T -->|Normal| D[Grey · sensor]
+  B -->|Two| E[Red · type unknown]
   B -->|Temp + vibration + current| F[Red · bearing F-104]
 ```
 
@@ -136,9 +202,9 @@ flowchart LR
 - Memory is `localStorage`, key `edgecare-v1`.
 - Speech uses the browser voice: `en-IN`, `hi-IN`, `ta-IN`, `te-IN`.
 - Indic text uses Segoe UI and Nirmala UI. The page does not call out for a font.
-- Routes are hashes: `#/m01`, `#/m01/diagnostics`, `#/m01/ivr`, `#/nameplate`. Escape walks home.
+- Routes are hashes: `#/m01`, `#/m01/diagnostics`, `#/m01/agent`, `#/m01/ivr`, `#/nameplate`, `#/learn`. Escape walks home.
 - The nameplate catalog is a demo table on the device, not a live OEM feed.
-- Clamp-on kit in the pitch: vibration MPU-6050, current ACS712, temperature PT100, edge ESP32. Industrial stand-ins are named in the app. There is no invented kit price.
+- Clamp-on kit in the pitch: vibration MPU-6050, current ACS712, temperature PT100, edge ESP32. Industrial stand-ins are named in the app. Our earlier hardware prototype used DS18B20 and INA219 as low-cost stand-ins for PT100 and ACS712.
 
 ---
 
@@ -149,6 +215,8 @@ flowchart LR
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
 | [`Tech4bharat ppt.pdf`](Tech4bharat%20ppt.pdf) | The pitch slides |
 | [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
+| [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
+| [`tools/features.py`](tools/features.py) | Turns the raw Paderborn recordings into the features the app uses |
 | [`index.html`](index.html) | A saved Gemini shell. Not the product |
 
 ```text
@@ -157,8 +225,12 @@ app/
   styles.css    the floor, in navy and saffron-orange
   app.js        screens, keypad, speech, routes
   data.js       the three machines, shops, mechanics, catalog
-  logic.js      colour, rupees, payback, nameplate match
+  logic.js      sensor fusion, confidence, rupees, payback, nameplate match
+  learn.js      learns each machine's normal from unlabelled running, then scores
+  agent.js      the EdgeCare Agent: steps, choices, owner approval, repair check
+  recordings.js four real bearing recordings (features only)
   i18n.js       English, Hindi, Tamil, Telugu
+  i18n-extra.js text for the agent and the replay page
 ```
 
 Payback, when you type your own numbers:
