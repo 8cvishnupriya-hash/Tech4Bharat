@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Tech4Bharat Hackathon 2026 · Problem statement 4.3 · Cognivista
+  Tech4Bharat Hackathon 2026 · Problem statement 4.3 · Congnivista
 </p>
 
 ---
