@@ -21,9 +21,9 @@ require("../app/agent.js");
 require("../app/assist.js");
 
 const S = (temp, vib, current) => ({
-  temp: { value: temp, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+  temp: { value: temp, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
   vib: { value: vib, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-  current: { value: current, unit: "A", rated: 12, hw: "ACS712", name: "Motor load" }
+  current: { value: current, unit: "A", rated: 12, hw: "SCT-013 clamp", name: "Motor load" }
 });
 
 const readings = {

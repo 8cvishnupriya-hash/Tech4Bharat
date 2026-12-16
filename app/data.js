@@ -16,8 +16,8 @@
     ],
     kit: [
       { signal: "kitVib", mvp: "MPU-6050", industrial: "IIS3DWB / ADXL1002" },
-      { signal: "kitCur", mvp: "ACS712", industrial: "Split-core CT" },
-      { signal: "kitTemp", mvp: "PT100", industrial: "Thermocouple" },
+      { signal: "kitCur", mvp: "SCT-013 clamp CT on one phase", industrial: "Clamp CT on each of the 3 phases" },
+      { signal: "kitTemp", mvp: "DS18B20 on the bearing housing", industrial: "PT100 with transmitter" },
       { signal: "kitEdge", mvp: "ESP32", industrial: "ESP32-S3 · IP65, supercap / LiFePO4" }
     ],
     machines: [
@@ -32,6 +32,17 @@
         partName: "Main spindle bearing",
         sku: "SKF 6205-2RS",
         downtimeLoss: 31700,
+        // How the 31,700 is worked out. Example assumptions for a 10-person CNC job shop, not measured data.
+        rupeeMeter: {
+          hours: 16,            // 2 shifts of 8 h: wait for the part, then the repair
+          perHour: 800,         // lost output per lathe-hour (job-shop rate)
+          workers: 2,           // operators still paid while the lathe stands
+          days: 2,
+          wage: 700,            // per worker per day
+          breakdownRepair: 5300, // seized bearing: part 540 + rush mechanic 1,160 + spindle seat rework 3,600
+          penalty: 10800,       // late delivery: 5% of a 2,16,000 order
+          early: { part: 540, visit: 350 } // caught early: same part, normal visit, fitted in an idle window
+        },
         priceSource: "pitch",
         idle: "Today 2–4 pm, no orders (demo)",
         sampleProfile: "loaded",
@@ -45,18 +56,18 @@
             id: "latest",
             age: 6,
             sensors: {
-              temp: { value: 94.2, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+              temp: { value: 94.2, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
               vib: { value: 9.4, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-              current: { value: 18.6, unit: "A", rated: 12, hw: "ACS712", name: "Motor load" }
+              current: { value: 18.6, unit: "A", rated: 12, hw: "SCT-013 clamp", name: "Motor load" }
             }
           },
           {
             id: "earlier",
             age: 18,
             sensors: {
-              temp: { value: 62.2, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+              temp: { value: 62.2, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
               vib: { value: 2.1, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-              current: { value: 9.8, unit: "A", rated: 12, hw: "ACS712", name: "Motor load" }
+              current: { value: 9.8, unit: "A", rated: 12, hw: "SCT-013 clamp", name: "Motor load" }
             }
           }
         ],
@@ -92,9 +103,9 @@
         hammer: { baselineHz: 160, sampleHz: 158, loose: false },
         age: null,
         sensors: {
-          temp: { value: 71, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+          temp: { value: 71, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
           vib: { value: 3.9, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-          current: { value: 14.2, unit: "A", rated: 16, hw: "ACS712", name: "Motor load" }
+          current: { value: 14.2, unit: "A", rated: 16, hw: "SCT-013 clamp", name: "Motor load" }
         },
         shops: [
           { id: "murugan", name: "Sri Murugan Spares", km: 1.2, price: 900, source: "demo" },
@@ -124,9 +135,9 @@
         hammer: { baselineHz: 140, sampleHz: 141, loose: false },
         age: null,
         sensors: {
-          temp: { value: 58, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+          temp: { value: 58, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
           vib: { value: 8.6, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-          current: { value: 7.4, unit: "A", rated: 11, hw: "ACS712", name: "Motor load" }
+          current: { value: 7.4, unit: "A", rated: 11, hw: "SCT-013 clamp", name: "Motor load" }
         },
         shops: [
           { id: "murugan", name: "Sri Murugan Spares", km: 1.2, price: 180, source: "demo" },

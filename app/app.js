@@ -22,6 +22,8 @@
     caption: "",
     pay: { kit: "", avoided: "", fee: "" },
     payResult: null,
+    rm: { hours: "", perHour: "", workers: "", days: "", wage: "", breakdownRepair: "", penalty: "" },
+    rmResult: null,
     draft: { name: "", kw: "15", rpm: "1440", ie: "IE3" },
     formError: null,
     notice: "",
@@ -34,7 +36,7 @@
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || "null");
       if (!saved) return;
-      ["lang", "snap", "shop", "mech", "profile", "logs", "sms", "hammer", "twins", "pay", "agent"].forEach(function (key) {
+      ["lang", "snap", "shop", "mech", "profile", "logs", "sms", "hammer", "twins", "pay", "rm", "agent"].forEach(function (key) {
         if (saved[key] != null) state[key] = saved[key];
       });
     } catch (err) { /* keep defaults */ }
@@ -53,6 +55,7 @@
         hammer: state.hammer,
         twins: state.twins,
         pay: state.pay,
+        rm: state.rm,
         agent: state.agent
       }));
     } catch (err) { /* private mode */ }
@@ -528,11 +531,46 @@
       else result = '<p class="caption" role="status">' + esc(tf("months", { n: state.payResult.months })) + "</p>";
     }
     return back(page.view.id) + '<h1 id="page-title" tabindex="-1">' + esc(t("costTitle")) + "</h1><p>" + esc(note) + "</p>" + chart +
+      rupeeWorking(page) + rupeeForm() +
       '<form class="form" id="pay-form"><h2>' + esc(t("payback")) + "</h2><p>" + esc(t("formula")) + "</p>" +
       "<label>" + esc(t("kit")) + '<input id="kit" name="kit" inputmode="decimal" value="' + esc(state.pay.kit) + '"></label>' +
       "<label>" + esc(t("avoided")) + '<input id="avoided" name="avoided" inputmode="decimal" value="' + esc(state.pay.avoided) + '"></label>' +
       "<label>" + esc(t("feeMonth")) + '<input id="fee" name="fee" inputmode="decimal" value="' + esc(state.pay.fee) + '"></label>' +
       '<button class="btn btn-navy" type="submit">' + esc(t("calc")) + "</button>" + result + "</form>";
+  }
+
+  // How the downtime bill is worked out, with every assumption on screen.
+  function rupeeWorking(page) {
+    var a = page.view.id === "m01" && page.loss != null ? EDGE_DATA.machines[0].rupeeMeter : null;
+    if (!a) return "";
+    var b = EdgeLogic.downtimeBill(a);
+    var inr = EdgeLogic.inr;
+    var row = function (label, amount) { return "<tr><th>" + esc(label) + '</th><td class="num">' + esc(inr(amount)) + "</td></tr>"; };
+    return '<section class="rm-working" aria-labelledby="rm-h"><h2 id="rm-h">' + esc(tf("rmHow", { amount: inr(b.total) })) + "</h2>" +
+      "<p>" + esc(t("rmFormula")) + "</p>" +
+      '<table class="plain rm-table"><tbody>' +
+      row(tf("rmOutput", { hours: a.hours, rate: inr(a.perHour) }), b.output) +
+      row(tf("rmWages", { workers: a.workers, days: a.days, wage: inr(a.wage) }), b.wages) +
+      row(t("rmRepair"), b.repair) +
+      row(t("rmPenalty"), b.penalty) +
+      '</tbody><tfoot><tr><th>' + esc(t("rmTotal")) + '</th><td class="num">' + esc(inr(b.total)) + "</td></tr>" +
+      "<tr><th>" + esc(tf("rmEarly", { part: inr(a.early.part), visit: inr(a.early.visit) })) + '</th><td class="num">' + esc(inr(a.early.part + a.early.visit)) + "</td></tr></tfoot></table>" +
+      '<p class="caption">' + esc(t("rmAssume")) + "</p></section>";
+  }
+
+  function rupeeForm() {
+    var f = function (id, key) { return "<label>" + esc(t(key)) + '<input id="rm-' + id + '" name="' + id + '" inputmode="decimal" value="' + esc(state.rm[id]) + '"></label>'; };
+    var out = "";
+    var r = state.rmResult;
+    if (r) {
+      if (r.reason === "missing") out = '<p class="field-error" role="alert">' + esc(t("rmMissing")) + "</p>";
+      else out = '<p class="caption" role="status"><strong>' + esc(tf("rmYours", { amount: EdgeLogic.inr(r.total) })) + "</strong> " +
+        esc(tf("rmYoursParts", { output: EdgeLogic.inr(r.output), wages: EdgeLogic.inr(r.wages), repair: EdgeLogic.inr(r.repair), penalty: EdgeLogic.inr(r.penalty) })) + "</p>";
+    }
+    return '<form class="form" id="rm-form"><h2>' + esc(t("rmOwnTitle")) + "</h2><p>" + esc(t("rmOwnLede")) + "</p>" +
+      f("hours", "rmHours") + f("perHour", "rmPerHour") + f("workers", "rmWorkers") + f("days", "rmDays") + f("wage", "rmWage") +
+      f("breakdownRepair", "rmBreakdown") + f("penalty", "rmPenaltyIn") +
+      '<button class="btn btn-navy" type="submit">' + esc(t("rmCalc")) + "</button>" + out + "</form>";
   }
 
   function schematic(which) {
@@ -1010,9 +1048,9 @@
       sampleProfile: "loaded",
       profiles: [{ id: "loaded", label: "profileLoaded", match: true, baseline: baseline }],
       sensors: {
-        temp: { value: baseline.temp, unit: "°C", min: 40, max: 75, hw: "PT100", name: "Bearing temp" },
+        temp: { value: baseline.temp, unit: "°C", min: 40, max: 75, hw: "DS18B20", name: "Bearing temp" },
         vib: { value: baseline.vib, unit: "mm/s", max: 4.5, hw: "MPU6050", name: "Vibration" },
-        current: { value: baseline.current, unit: "A", rated: Math.max(baseline.current + 1, Math.round(kw * 0.8 * 10) / 10), hw: "ACS712", name: "Motor load" }
+        current: { value: baseline.current, unit: "A", rated: Math.max(baseline.current + 1, Math.round(kw * 0.8 * 10) / 10), hw: "SCT-013 clamp", name: "Motor load" }
       },
       shops: [],
       logs: [],
@@ -1136,9 +1174,20 @@
     if (event.target.id === "kit" || event.target.id === "avoided" || event.target.id === "fee") {
       state.pay[event.target.id] = event.target.value;
     }
+    if (event.target.id && event.target.id.indexOf("rm-") === 0 && state.rm.hasOwnProperty(event.target.id.slice(3))) {
+      state.rm[event.target.id.slice(3)] = event.target.value;
+    }
   });
 
   document.addEventListener("submit", function (event) {
+    if (event.target.id === "rm-form") {
+      event.preventDefault();
+      var filled = Object.keys(state.rm).some(function (k) { return String(state.rm[k]).trim() !== ""; });
+      state.rmResult = filled ? Object.assign({ reason: "ok" }, EdgeLogic.downtimeBill(state.rm)) : { reason: "missing" };
+      save();
+      render({ focus: "#rm-form button" });
+      return;
+    }
     if (event.target.id === "pay-form") {
       event.preventDefault();
       var kit = Number(state.pay.kit);

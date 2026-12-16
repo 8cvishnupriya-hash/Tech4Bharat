@@ -34,6 +34,13 @@ const done = EdgeAgent.run(Object.assign({}, ctx, { approved: true, repaired: tr
 assert.strictEqual(done.verified, true);
 assert.strictEqual(done.cost, 890);
 
+// Rupee Meter: the pitch's 31,700 is the sum of its labelled assumptions, and the early fix is 890.
+const bill = EdgeLogic.downtimeBill(m01.rupeeMeter);
+assert.deepStrictEqual([bill.output, bill.wages, bill.repair, bill.penalty, bill.total], [12800, 2800, 5300, 10800, 31700]);
+assert.strictEqual(bill.total, m01.downtimeLoss);
+assert.strictEqual(m01.rupeeMeter.early.part + m01.rupeeMeter.early.visit, 890);
+assert.strictEqual(EdgeLogic.downtimeBill({ hours: "", perHour: 500, penalty: "abc" }).total, 0);
+
 // Live phone sensor: learns a steady 25 Hz shake, stays green on the same shake, goes red at 3x.
 function shake(amp, sec, spikes) {
   const out = [];

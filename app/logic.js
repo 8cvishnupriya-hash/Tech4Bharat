@@ -124,6 +124,18 @@
     return Math.max(0, Number(downtimeLoss) - Number(repair || 0));
   }
 
+  // Rupee Meter: what a breakdown costs the owner.
+  // bill = hours stopped x lost output per hour + wages paid while idle + breakdown repair + late-delivery penalty.
+  function downtimeBill(a) {
+    if (!a) return null;
+    const n = function (v) { const x = Number(v); return isFinite(x) && x > 0 ? x : 0; };
+    const output = n(a.hours) * n(a.perHour);
+    const wages = n(a.workers) * n(a.days) * n(a.wage);
+    const repair = n(a.breakdownRepair);
+    const penalty = n(a.penalty);
+    return { output: output, wages: wages, repair: repair, penalty: penalty, total: output + wages + repair + penalty };
+  }
+
   root.EdgeLogic = {
     channelFlag: channelFlag,
     diagnose: diagnose,
@@ -132,6 +144,7 @@
     payback: payback,
     matchCatalog: matchCatalog,
     repairTotal: repairTotal,
-    savedAmount: savedAmount
+    savedAmount: savedAmount,
+    downtimeBill: downtimeBill
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

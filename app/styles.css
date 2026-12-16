@@ -475,3 +475,10 @@ a.btn { text-decoration: none; }
 .ai-panel p:first-child { font-size: 1.02rem; color: var(--ink); }
 [hidden] { display: none !important; }
 .stat .sub { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+
+/* Rupee Meter working */
+.rm-working { margin-top: 20px; }
+.rm-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rm-table tfoot th, .rm-table tfoot td { font-weight: 700; color: var(--navy); }
+.rm-table tfoot tr:last-child th, .rm-table tfoot tr:last-child td { color: inherit; font-weight: 600; }
+.rm-table tbody th { font-weight: 500; }

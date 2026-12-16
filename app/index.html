@@ -20,9 +20,16 @@
   <script src="i18n.js"></script>
   <script src="i18n-extra.js"></script>
   <script src="i18n-live.js"></script>
+  <script src="i18n-rupee.js"></script>
   <script src="live.js"></script>
   <script src="assist.js"></script>
   <script src="app.js"></script>
   <script src="live-ui.js"></script>
+  <script>
+    // Offline cache: after the first visit the app reloads with no network.
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    }
+  </script>
 </body>
 </html>

@@ -50,6 +50,21 @@ Fault **F-104**. Part **SKF 6205-2RS**. Node **ESP32-NODE-01**.
 
 That is the pitch example, stored on the device. Other shops and the other two machines are labelled demo. Nothing here pretends to be a live plant feed.
 
+### How ₹31,700 is worked out
+
+**Downtime bill = hours stopped × lost output per hour + wages paid while idle + breakdown repair + late-delivery penalty**
+
+| Item | Assumption | ₹ |
+|---|---|---:|
+| Lost output | 16 hours stopped (2 shifts: waiting for the part, then the repair) × ₹800 per lathe-hour | 12,800 |
+| Wages paid while idle | 2 operators × 2 days × ₹700 | 2,800 |
+| Breakdown repair | Bearing ₹540 + rush mechanic ₹1,160 + spindle seat rework ₹3,600 (a seized bearing damages its seat) | 5,300 |
+| Late-delivery penalty | 5% of a ₹2,16,000 order that ships late | 10,800 |
+| **If it breaks down** | | **31,700** |
+| **Caught early** | Same bearing ₹540 + normal visit ₹350, fitted in an idle window, no hours lost | **890** |
+
+These are **example assumptions for a 10-person CNC job shop, not measured figures**. The app shows this working on the Downtime page (`#/m01/cost`) and lets the owner type in their own hours, rate, wages, repair and penalty. A real figure from a factory owner replaces the example as soon as we have one. `node tests/check.js` checks that the parts add up to 31,700 and the early fix to 890.
+
 ---
 
 ## Tested on real recordings, with no fault labels
@@ -134,7 +149,7 @@ The 8 safety rules: no spending before the owner's yes; a no means nothing is se
 | M-01, M-02, M-03 sensor readings | Stored snapshots, not a live feed |
 | Shops, mechanics, idle windows | Demo data, labelled in the app |
 | Reading after a repair | The machine's earlier healthy sample |
-| ESP32 hardware | Built earlier with DS18B20, MPU6050 and INA219; not yet streaming into this app. The phone sensor is the live input today |
+| ESP32 hardware | Built earlier with DS18B20, MPU-6050 and INA219 (the INA219 read a small DC bench motor); not yet streaming into this app. The phone sensor is the live input today |
 | Automatic WhatsApp without a tap | Not built. Needs a WhatsApp Business API account |
 
 ---
@@ -248,7 +263,8 @@ flowchart LR
 - Routes are hashes: `#/m01`, `#/m01/diagnostics`, `#/m01/agent`, `#/m01/ivr`, `#/nameplate`, `#/learn`, `#/live`. Escape walks home.
 - One optional server function, `app/api/agent.js`, talks to Lyzr. Everything else is static and works offline.
 - The nameplate catalog is a demo table on the device, not a live OEM feed.
-- Clamp-on kit in the pitch: vibration MPU-6050, current ACS712, temperature PT100, edge ESP32. Industrial stand-ins are named in the app. Our earlier hardware prototype used DS18B20 and INA219 as low-cost stand-ins for PT100 and ACS712.
+- **Works offline after the first visit.** A service worker ([`app/sw.js`](app/sw.js)) saves the app on the phone, so it opens and reloads with Wi-Fi and mobile data off. Only the Lyzr explanation needs the internet; offline the app explains with its own step reasons.
+- The clamp-on kit's sensors are listed in [The kit, and three-phase motors](#the-kit-and-three-phase-motors).
 
 ---
 
@@ -267,18 +283,74 @@ flowchart LR
 |---|---:|
 | ESP32-WROOM-32 dev board | ₹499 |
 | MPU-6050 vibration sensor | ₹199 |
-| INA219 current/power sensor | ₹240 |
+| SCT-013-030 split-core clamp CT (30 A, clips on one phase) | ₹449 |
+| Burden and bias resistors, capacitor, 3.5 mm jack | about ₹30 |
 | DS18B20 waterproof temperature probe | about ₹150 |
 | 5 V supply, box, magnet mount, wires | about ₹350 |
-| **Total** | **about ₹1,440** |
+| **Total** | **about ₹1,680** |
 
-At volume this falls further; ₹2,499 leaves room for the installer's ₹300 and a margin. The industrial version (split-core CT, PT100, IP65 box) costs more and is priced per order.
+At volume this falls further; ₹2,499 leaves room for the installer's ₹300 and a margin. The industrial version (a clamp CT on each phase, PT100, IP65 box) costs more and is priced per order.
 
 **Payback**: one avoided breakdown on the pitch lathe saves ₹30,810, the price of about 12 kits. With the app's own formula, **months = kit cost / (downtime avoided each month − monthly fee)**, a ₹2,499 kit that avoids even ₹2,000 of downtime a month pays back in under 2 months.
 
 **Why this matters**: McKinsey's research puts the downtime cut from predictive maintenance at 30–50% ([as reported by Automation.com](https://www.automation.com/article/power-preventive-predictive-maintenance)), and ARC Advisory Group reports that 82% of asset failures are not caused by age or wear ([as cited by AspenTech](https://solutions.aspentech.com/en/resources/blog/remaining-useful-life)), so a fixed service calendar misses most of them. Both figures come from large plants; EdgeCare's job is to bring the same idea to a ₹2,499 budget.
 
-Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micro-usb-development-board.html), [Probots MPU-6050](https://probots.co.in/mpu6050-6dof-imu-sensor-module-gyroscope-accelerometer-gy521.html), [Hubtronics INA219](https://hubtronics.in/7semi?page=3). The DS18B20 probe and the box are estimates.
+Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micro-usb-development-board.html), [Probots MPU-6050](https://probots.co.in/mpu6050-6dof-imu-sensor-module-gyroscope-accelerometer-gy521.html), [Robocraze SCT-013 30 A](https://robocraze.com/products/non-invasive-sct-013-30a-ac-sensor-split-core-current-transformer). The DS18B20 probe, the small parts and the box are estimates.
+
+---
+
+## The kit, and three-phase motors
+
+| Signal | Kit sensor | How it is fitted | Industrial version |
+|---|---|---|---|
+| Vibration | MPU-6050 | Magnet mount on the bearing housing | IIS3DWB / ADXL1002 for early bearing wear |
+| Current | **SCT-013 split-core clamp CT** | Clips around **one phase** of the motor cable. Nothing is cut or rewired | A clamp CT on each of the 3 phases |
+| Temperature | DS18B20 | Stuck on the bearing housing | PT100 with a transmitter |
+| Edge unit | ESP32 | 5 V supply in a small box | ESP32-S3, IP65 box |
+
+**Why a clamp CT and not an in-line sensor.** Most MSME machines run on 415 V three-phase motors. An in-line current sensor (like the ACS712 or INA219) has to be wired into the live conductor, which is not safe on a 415 V motor and needs an electrician. A split-core CT clips around the outside of one phase wire: no rewiring, no exposed contacts. The INA219 in our earlier prototype only measured a small DC bench motor.
+
+**Why one phase is enough to start.** On a balanced three-phase motor the three phase currents are nearly equal, so one phase tells you the load and its trend. A worn bearing or a jammed tool shows as extra load and a rise in current alongside vibration and heat. Phase imbalance and single-phasing need all three phases; that is the industrial version.
+
+---
+
+## Fewer false alarms
+
+| What could trigger a false alarm | What EdgeCare does |
+|---|---|
+| One bump or one noisy reading | A level is raised only if it holds in **3 of the last 5** readings |
+| A heavy job or a different speed | Normal is learned **per speed and per load**, so a loaded machine is not mistaken for a faulty one |
+| A machine warming up for hours | Heat counts only when vibration is also unusual |
+| A loose or faulty sensor | One channel high and two normal is **grey, check the sensor**. The machine keeps running |
+| A loose machine | The **tap test** tells loose bolts from a faulty sensor |
+| A fixed threshold | On B01 and B03 the old fixed 75 °C limit fired while the bearings were healthy; EdgeCare raised nothing on that healthy running |
+
+**Day one.** There is no fault history to start from. EdgeCare starts judging after about **30 minutes** of normal running (20–60 seconds on the phone). Typing in the motor's nameplate on day one gives the bearing numbers and frame from a demo catalogue, so the part is known before the first fault.
+
+**What it missed.** Bearing B12: its vibration already varied a lot while learning, so the slow rise never stood out. We report it rather than hide it.
+
+---
+
+## Safety: EdgeCare never cuts power
+
+- **No automatic stop.** By default EdgeCare only alerts. The agent can recommend stopping, but nothing happens without the owner's yes; the agent tests check this in all 1,890 scenarios.
+- **If an automatic stop is added later**, it will be a relay in the starter's **control circuit** (the stop button's loop), never a switch in the motor's power wires, so the motor's own contactor and protection still do the switching.
+- **Manual reset.** After any stop, a person restarts the machine at the machine.
+- **Installed by an electrician.** The clamp CT needs no wiring, but any relay does.
+- **A faulty sensor never stops a machine**: one odd channel is reported as a sensor check.
+
+---
+
+## Current challenges
+
+| Challenge | Where it stands |
+|---|---|
+| The kit does not stream into the app yet | The phone sensor is the live input today; ESP32 streaming is next |
+| One bearing missed (B12) | Reported in the test table; we are looking at learning-window length |
+| The phone cannot catch early bearing wear | It hears up to about 25–50 Hz; early wear needs the kit's accelerometer |
+| No MSME owner interviews yet | The ₹31,700 example is assumptions; one real owner's figure replaces it |
+| Three-phase current sensing not tested on a motor | Clamp CT design is chosen; test on a real three-phase motor is next |
+| The bearing rule's 90% confidence is untested on current | The Paderborn recordings have no motor current |
 
 ---
 
