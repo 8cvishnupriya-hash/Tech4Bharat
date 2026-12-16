@@ -19,6 +19,18 @@
 
 ---
 
+## Start here
+
+| | |
+|---|---|
+| **Pitch deck** | [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf): 7 slides |
+| **Demo video** | [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4): 5:56, 1080p, with a live demo, the Lyzr agent, real-bearing results and the clamp-on sensor |
+| **Live app** | [edgecare-cognivista.vercel.app](https://edgecare-cognivista.vercel.app): works offline after the first visit, in English, Tamil, Hindi and Telugu |
+| **Tip** | On CNC Lathe M-01, set **State** to **Machine Fault** to see the full alert, the agent and the Rupee Meter. M-02 and M-03 show an early fault and a faulty sensor straight away. |
+| **Team** | Vishnupriya Subramanian (Production Engineering), Aadityaa H (ECE), Kanak Malpani (EEE), Pulkit Jain (EEE): 2nd year, NIT Tiruchirappalli |
+
+---
+
 ## No kit yet? Your phone is the sensor
 
 Open **[edgecare-cognivista.vercel.app/#/live](https://edgecare-cognivista.vercel.app/#/live)** on any Android phone or iPhone, lay it flat on a running machine (a flour-mill motor, a loom frame, a pump, a fan base) and press **Start**.
@@ -359,8 +371,8 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 | Path | Keep it because |
 |---|---|
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
-| [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (21 slides, made in Canva) |
-| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:53, 1080p): what is new on 16 Dec, then the full walkthrough |
+| [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (7 slides, made in Canva) |
+| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (5:56, 1080p): the problem, the hardware, a live demo, the Lyzr agent, real-bearing results, the clamp-on sensor, safety, offline use and the Rupee Meter |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
 | [`tests/agent-scenarios.js`](tests/agent-scenarios.js) | 1,890 agent scenarios against 8 safety rules, and 45 spoken replies |
 | [`tests/lyzr-live.js`](tests/lyzr-live.js) | Live check that the Lyzr agent invents no numbers and never mistakes a no for a yes |
