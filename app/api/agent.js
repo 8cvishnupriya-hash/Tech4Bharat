@@ -3,6 +3,7 @@
  * The API key never reaches the browser. Set these in Vercel → Project → Settings → Environment Variables:
  *   LYZR_API_KEY   from Lyzr Studio → Account & API Key
  *   LYZR_AGENT_ID  the EdgeCare agent's id (see LYZR_SETUP.md)
+ *   LYZR_USER_ID   optional: the Lyzr account email, if Lyzr asks for a known user
  * Without them it answers 503 and the app falls back to its on-device rules.
  *
  * The model only explains a decision the rules already made, or classifies the owner's reply.
@@ -72,7 +73,7 @@ module.exports = async function handler(req, res) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": key },
       body: JSON.stringify({
-        user_id: "edgecare-app",
+        user_id: process.env.LYZR_USER_ID || "edgecare-app",
         agent_id: agentId,
         session_id: agentId + "-" + Math.random().toString(36).slice(2, 10),
         message: buildMessage(body)
@@ -80,7 +81,9 @@ module.exports = async function handler(req, res) {
       signal: ctrl.signal
     });
     if (!r.ok) {
-      res.status(502).json({ error: "lyzr " + r.status });
+      let detail = "";
+      try { detail = clip(await r.text(), 300); } catch (e) { detail = ""; }
+      res.status(502).json({ error: "lyzr " + r.status, detail: detail });
       return;
     }
     const data = await r.json();
