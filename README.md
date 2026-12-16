@@ -288,7 +288,7 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 |---|---|
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
 | [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (9 slides; [`.pptx`](EdgeCare_Pitch.pptx) to edit) |
-| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
+| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:55, 1080p): what is new on 16 Dec, then the full walkthrough |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
 | [`tests/agent-scenarios.js`](tests/agent-scenarios.js) | 1,890 agent scenarios against 8 safety rules, and 45 spoken replies |
 | [`tests/lyzr-live.js`](tests/lyzr-live.js) | Live check that the Lyzr agent invents no numbers and never mistakes a no for a yes |
