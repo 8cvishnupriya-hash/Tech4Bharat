@@ -19,6 +19,21 @@
 
 ---
 
+## No kit yet? Your phone is the sensor
+
+Open **[edgecare-cognivista.vercel.app/#/live](https://edgecare-cognivista.vercel.app/#/live)** on any Android phone or iPhone, lay it flat on a running machine (a flour-mill motor, a loom frame, a pump, a fan base) and press **Start**.
+
+1. For 20–60 seconds it **learns this machine's normal** from the phone's motion sensor. No fault labels, no setup.
+2. Then it **watches**: shake level, strongest frequency, and a score against its own normal, live, every second.
+3. **Amber** at 4× the usual spread, **red** at 8×, and only if it holds for 3 of the last 5 seconds, so one bump does not raise an alarm. These are the same thresholds the Paderborn tests below use.
+4. On amber or red, **Send on WhatsApp** or **Send SMS** opens the phone's own app with the alert filled in. One tap sends it for real.
+
+It runs fully on the phone with no internet. That makes the phone a **free first tier**: the owner tries EdgeCare today, and buys the clamp-on kit for the machines that matter.
+
+Honest limit: a phone reports motion about 50–100 times a second, so it hears shakes up to about 25–50 Hz (imbalance, looseness, misalignment, a damaged fan blade). Early bearing wear rings higher; that needs the kit's sensor. Code: [`app/live.js`](app/live.js), [`app/live-ui.js`](app/live-ui.js).
+
+---
+
 ## The bill on one seized spindle
 
 A CNC lathe in Bay B does not fail quietly. It fails in rupees.
@@ -83,6 +98,17 @@ Open **EdgeCare Agent** on any machine (`#/m01/agent`). It works through the pro
 
 Code: [`app/agent.js`](app/agent.js). The reasons are shown in English, हिन्दी, தமிழ், తెలుగు.
 
+### Rules decide. The language model only talks.
+
+On the agent page, **Explain in my language** and **Answer by voice** use a **Lyzr agent** (through the app's own server function, [`app/api/agent.js`](app/api/agent.js), so the key never reaches the browser):
+
+- **Explain**: the agent gets the facts the rules produced (finding, confidence, part, shop, mechanic, total cost) and says them in plain Hindi, Tamil, Telugu or English. It is told not to invent any number, and it is never asked for one.
+- **Understand**: the owner answers out loud ("haan, bhej do", "சரி", "వద్దు"). The agent classifies it as approve, decline or question. Only a clear approve moves the plan forward.
+
+This split is a safety feature. A model can phrase things badly; it cannot change a price, stop a machine or spend money.
+
+**Without internet both still work**: the explanation is built from the agent's own step reasons, and yes/no words in four languages are understood on the phone ([`app/assist.js`](app/assist.js)). Setup: [`LYZR_SETUP.md`](LYZR_SETUP.md).
+
 ## What is real and what is simulated
 
 | Part | Status |
@@ -90,11 +116,15 @@ Code: [`app/agent.js`](app/agent.js). The reasons are shown in English, हि�
 | Learning normal and detecting faults | **Real**, tested on the four Paderborn recordings above |
 | Sensor fusion, confidence, sensor-vs-machine check | **Real code**, run on the stored machine snapshots |
 | Agent steps, choices and approval | **Real code**, runs offline in the browser |
+| Live phone sensor (`#/live`) | **Real**: the phone's motion sensor, learned and scored live on the device |
+| Message to the mechanic or owner | **Real send**: one tap opens WhatsApp or SMS with the text filled in |
+| Explanation in the owner's language | **Real**: Lyzr agent when online, the agent's own reasons when offline |
+| Voice reply from the owner | **Real**: browser speech recognition (needs internet in Chrome), then Lyzr or on-device yes/no words |
 | M-01, M-02, M-03 sensor readings | Stored snapshots, not a live feed |
 | Shops, mechanics, idle windows | Demo data, labelled in the app |
-| SMS to the mechanic | Drafted on the device, not sent |
 | Reading after a repair | The machine's earlier healthy sample |
-| ESP32 hardware | Built earlier with DS18B20, MPU6050 and INA219; not connected to this app |
+| ESP32 hardware | Built earlier with DS18B20, MPU6050 and INA219; not yet streaming into this app. The phone sensor is the live input today |
+| Automatic WhatsApp without a tap | Not built. Needs a WhatsApp Business API account |
 
 ---
 
@@ -116,9 +146,7 @@ python -m http.server 8080
 
 Then open [http://127.0.0.1:8080/app/](http://127.0.0.1:8080/app/).
 
-`app/index.html` also opens straight from the folder. Classic scripts, so `file://` works.
-
-> The `index.html` at the repository root is a saved Gemini page. **The app is `app/`.**
+`app/index.html` also opens straight from the folder. Classic scripts, so `file://` works. (Live mode needs `https` or `localhost` on a phone, because browsers only share the motion sensor with secure pages.)
 
 ### One minute on the floor
 
@@ -130,6 +158,8 @@ Then open [http://127.0.0.1:8080/app/](http://127.0.0.1:8080/app/).
 6. Switch language. English, हिन्दी, தமிழ், తెలుగు. The verdict does not change. The words do.
 7. **New machine**. Type a nameplate. 15 kW, 1440 rpm, IE3 matches frame 160L on the on-device catalog. Confirm it on the metal plate.
 8. **Proof on real recordings** (bottom of the home page). Pick a recording and move the slider to watch it learn, warn, then alarm.
+9. **Live: this phone as the sensor.** Put the phone on a running fan or motor, press Start, wait for it to learn, then tape a coin to a blade. Watch it go amber, then red, then send the alert on WhatsApp.
+10. On the agent page, press **Explain in my language**, then **Answer by voice** and say "haan" or "சரி".
 
 ---
 
@@ -180,8 +210,10 @@ Each channel is checked against its safe limit and against this machine's own no
 | Amber | Inside the limits, and a PM is overdue or the trend is worsening | 60% | Plan the idle window |
 | Amber, loose | Only vibration is high, and the tap test rings lower than normal | 70% | Tighten bolts in the idle window |
 | Red | Two channels outside their limits | 70% | Stop and inspect |
-| Red, bearing | Temperature, vibration **and** current together | 90% | Spindle bearing, not a sensor |
+| Red, bearing | Temperature, vibration **and** current together | 90%\* | Spindle bearing, not a sensor |
 | Grey | One channel high, the other two normal, tap test normal | 75% | Check that sensor. Leave the machine running |
+
+\* The confidence numbers are **design targets** set by the rule, not measured accuracy. The Paderborn recordings have vibration and temperature but no motor current, so the three-channel bearing rule has not yet been tested on real data. What *is* measured is in [Tested on real recordings](#tested-on-real-recordings-with-no-fault-labels).
 
 ```mermaid
 flowchart LR
@@ -202,9 +234,40 @@ flowchart LR
 - Memory is `localStorage`, key `edgecare-v1`.
 - Speech uses the browser voice: `en-IN`, `hi-IN`, `ta-IN`, `te-IN`.
 - Indic text uses Segoe UI and Nirmala UI. The page does not call out for a font.
-- Routes are hashes: `#/m01`, `#/m01/diagnostics`, `#/m01/agent`, `#/m01/ivr`, `#/nameplate`, `#/learn`. Escape walks home.
+- Routes are hashes: `#/m01`, `#/m01/diagnostics`, `#/m01/agent`, `#/m01/ivr`, `#/nameplate`, `#/learn`, `#/live`. Escape walks home.
+- One optional server function, `app/api/agent.js`, talks to Lyzr. Everything else is static and works offline.
 - The nameplate catalog is a demo table on the device, not a live OEM feed.
 - Clamp-on kit in the pitch: vibration MPU-6050, current ACS712, temperature PT100, edge ESP32. Industrial stand-ins are named in the app. Our earlier hardware prototype used DS18B20 and INA219 as low-cost stand-ins for PT100 and ACS712.
+
+---
+
+## Who pays, and why
+
+| | |
+|---|---|
+| **Free tier** | Phone-sensor mode. Any owner can try it on any machine today, with nothing to buy |
+| **Clamp-on kit** | **₹2,499 per machine**, one-time. Vibration, current and temperature on an ESP32, fixed with a magnet and a clamp, no wiring into the machine |
+| **Alerts and agent** | **₹199 per machine per month**: WhatsApp/SMS alerts, the agent, the repair ledger |
+| **Who sells it** | Local motor-rewinding shops and machine mechanics. They already visit these units; they earn **₹300 per kit fitted** and get the repair jobs the alerts create |
+
+**What the kit costs us** (retail, single units, December 2026, including GST):
+
+| Part | Price |
+|---|---:|
+| ESP32-WROOM-32 dev board | ₹499 |
+| MPU-6050 vibration sensor | ₹199 |
+| INA219 current/power sensor | ₹240 |
+| DS18B20 waterproof temperature probe | about ₹150 |
+| 5 V supply, box, magnet mount, wires | about ₹350 |
+| **Total** | **about ₹1,440** |
+
+At volume this falls further; ₹2,499 leaves room for the installer's ₹300 and a margin. The industrial version (split-core CT, PT100, IP65 box) costs more and is priced per order.
+
+**Payback**: one avoided breakdown on the pitch lathe saves ₹30,810, the price of about 12 kits. With the app's own formula, **months = kit cost / (downtime avoided each month − monthly fee)**, a ₹2,499 kit that avoids even ₹2,000 of downtime a month pays back in under 2 months.
+
+**Why this matters**: McKinsey's research puts the downtime cut from predictive maintenance at 30–50% ([as reported by Automation.com](https://www.automation.com/article/power-preventive-predictive-maintenance)), and ARC Advisory Group reports that 82% of asset failures are not caused by age or wear ([as cited by AspenTech](https://solutions.aspentech.com/en/resources/blog/remaining-useful-life)), so a fixed service calendar misses most of them. Both figures come from large plants; EdgeCare's job is to bring the same idea to a ₹2,499 budget.
+
+Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micro-usb-development-board.html), [Probots MPU-6050](https://probots.co.in/mpu6050-6dof-imu-sensor-module-gyroscope-accelerometer-gy521.html), [Hubtronics INA219](https://hubtronics.in/7semi?page=3). The DS18B20 probe and the box are estimates.
 
 ---
 
@@ -217,7 +280,8 @@ flowchart LR
 | [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
 | [`tools/features.py`](tools/features.py) | Turns the raw Paderborn recordings into the features the app uses |
-| [`index.html`](index.html) | A saved Gemini shell. Not the product |
+| [`app/api/agent.js`](app/api/agent.js) | The only server code: passes a fixed request to the Lyzr agent, key kept on the server |
+| [`LYZR_SETUP.md`](LYZR_SETUP.md) | How to connect the Lyzr agent in 10 minutes |
 
 ```text
 app/
@@ -228,9 +292,14 @@ app/
   logic.js      sensor fusion, confidence, rupees, payback, nameplate match
   learn.js      learns each machine's normal from unlabelled running, then scores
   agent.js      the EdgeCare Agent: steps, choices, owner approval, repair check
+  assist.js     Lyzr explanation, voice-reply understanding, WhatsApp/SMS links
+  live.js       learns and scores the phone's motion sensor live
+  live-ui.js    the live page
   recordings.js four real bearing recordings (features only)
   i18n.js       English, Hindi, Tamil, Telugu
   i18n-extra.js text for the agent and the replay page
+  i18n-live.js  text for live mode, voice and messages
+  api/agent.js  server function for the Lyzr agent (Vercel)
 ```
 
 Payback, when you type your own numbers:

@@ -6,6 +6,8 @@ require("../app/recordings.js");
 require("../app/logic.js");
 require("../app/agent.js");
 require("../app/data.js");
+require("../app/live.js");
+require("../app/assist.js");
 
 const results = {};
 EDGE_RECORDINGS.forEach(function (rec) {
@@ -31,5 +33,36 @@ const healthy = EdgeLogic.diagnose(Object.assign({}, m01, { sensors: m01.snapsho
 const done = EdgeAgent.run(Object.assign({}, ctx, { approved: true, repaired: true, after: healthy }));
 assert.strictEqual(done.verified, true);
 assert.strictEqual(done.cost, 890);
+
+// Live phone sensor: learns a steady 25 Hz shake, stays green on the same shake, goes red at 3x.
+function shake(amp, sec, spikes) {
+  const out = [];
+  for (let i = 0; i < 60; i++) {
+    const tt = sec + i / 60;
+    let v = amp * Math.sin(2 * Math.PI * 25 * tt) + 0.05 * Math.sin(2 * Math.PI * 7.3 * tt + sec);
+    if (spikes && i % 15 === 0) v += spikes;
+    out.push({ x: v, y: 0.3 * v, z: 0.02 * Math.cos(2 * Math.PI * 11 * tt) });
+  }
+  return out;
+}
+const live = EdgeLive.createLearner({ learnSeconds: 20 });
+for (let i = 0; i < 20; i++) live.push(EdgeLive.features(shake(0.2, i), 60), 1);
+let st;
+for (let i = 0; i < 10; i++) st = live.push(EdgeLive.features(shake(0.2, 100 + i), 60), 1);
+assert.strictEqual(st.level, "green");
+assert.strictEqual(EdgeLive.features(shake(0.2, 0), 60).hz, 25);
+for (let i = 0; i < 2; i++) st = live.push(EdgeLive.features(shake(0.6, 200 + i), 60), 1);
+assert.notStrictEqual(st.level, "red"); // one or two loud seconds do not raise the alarm
+st = live.push(EdgeLive.features(shake(0.6, 210), 60), 1);
+assert.strictEqual(st.level, "red");
+const quiet = shake(0, 0).map(function (p) { return { x: p.x * 0.1, y: p.y * 0.1, z: p.z * 0.1 }; });
+assert.strictEqual(live.push(EdgeLive.features(quiet, 60), 1).level, "idle"); // machine off: no alarm
+
+// Voice replies understood offline in four languages; "no" words win.
+[["haan bhej do", "approve"], ["nahi abhi nahi", "decline"], ["don't do it", "decline"], ["சரி", "approve"],
+ ["வேண்டாம்", "decline"], ["అవును", "approve"], ["వద్దు", "decline"], ["what is the cost", "unknown"]].forEach(function (row) {
+  assert.strictEqual(EdgeAssist.intentOf(row[0]), row[1], row[0]);
+});
+assert.ok(EdgeAssist.links("a & b").whatsapp.indexOf("a%20%26%20b") > 0);
 
 console.log("All checks passed", JSON.stringify(results));

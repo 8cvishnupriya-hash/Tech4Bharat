@@ -294,7 +294,7 @@
   function readHash() {
     var raw = (location.hash || "").replace(/^#\/?/, "");
     var bits = raw.split("/").filter(Boolean);
-    if (bits[0] === "nameplate" || bits[0] === "learn") {
+    if (bits[0] === "nameplate" || bits[0] === "learn" || bits[0] === "live") {
       state.view = bits[0];
       return;
     }
@@ -404,7 +404,7 @@
       "<h1 id=\"page-title\" tabindex=\"-1\">" + esc(headline(page)) + "</h1>" +
       '<p class="lede">' + esc(lede(page)) + "</p>" +
       (level === "green" || page.view.twin ? "" : '<p class="meta">' + esc(tf("sampleLine", { node: page.view.node, place: page.view.place, when: when(page.view.age) })) + "</p>") +
-      '<div class="actions"><button class="btn btn-navy" type="button" data-go="' + machineHash(id, "diagnostics") + '">' + esc(t("openDiag")) + '</button><button class="btn btn-orange" type="button" data-act="listen">' + ICONS.speaker + esc(t("listen")) + "</button></div>" +
+      '<div class="actions"><button class="btn btn-navy" type="button" data-go="' + machineHash(id, "diagnostics") + '">' + esc(t("openDiag")) + '</button><button class="btn btn-orange" type="button" data-act="listen">' + ICONS.speaker + esc(t("listen")) + '</button><button class="btn btn-navy btn-live" type="button" data-go="#/live">' + ICONS.phone + esc(t("liveBtn")) + "</button></div>" +
       (state.caption ? '<p class="caption" id="caption">' + esc(state.caption) + "</p>" : "") +
       "</section>" +
       '<div class="section-head"><h2>' + esc(t("modules")) + "</h2><span>" + esc(tf("moduleCount", { n: cards.length })) + "</span></div>" +
@@ -414,6 +414,7 @@
       (page.base.note ? '<p class="caption">' + esc(page.base.note) + "</p>" : "") +
       '<div class="home-links"><button class="text-btn" type="button" data-go="#/nameplate">' + esc(t("add")) + "</button>" +
       '<button class="text-btn" type="button" data-go="#/learn">' + esc(t("proofLink")) + "</button>" +
+      '<button class="text-btn" type="button" data-go="#/live">' + esc(t("liveBtn")) + "</button>" +
       (page.view.twin ? '<button class="text-btn" type="button" data-act="remove">' + esc(t("remove")) + "</button>" : "") + "</div>";
   }
 
@@ -493,7 +494,7 @@
       }).join("") + "</div><p class=\"zero\">" + esc(t("zero")) + "</p></div>" +
       (state.caption ? '<p class="caption" id="caption">' + esc(state.caption) + "</p>" : '<p class="note">' + esc(t("only")) + "</p>") +
       "<h2>" + esc(t("smsTitle")) + "</h2>" +
-      (messages.length ? '<ul class="logs">' + messages.map(function (row) { return '<li class="log">' + esc(row.text) + "</li>"; }).join("") + "</ul>" : '<p class="note">' + esc(page.d.level === "green" ? t("noAlert") : t("smsTitle")) + "</p>");
+      (messages.length ? '<p class="note">' + esc(t("smsReal")) + '</p><ul class="logs">' + messages.map(function (row) { return '<li class="log">' + esc(row.text) + shareRow(row.text) + "</li>"; }).join("") + "</ul>" : '<p class="note">' + esc(page.d.level === "green" ? t("noAlert") : t("smsTitle")) + "</p>");
   }
 
   function spares(page) {
@@ -653,6 +654,131 @@
     return r.pattern || (r.level === "green" ? "normal" : "machine");
   }
 
+  var aiState = {};
+
+  function canListen() {
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  function shareRow(text) {
+    if (!window.EdgeAssist) return "";
+    var l = EdgeAssist.links(text);
+    return '<span class="share"><a class="btn btn-orange btn-small" href="' + esc(l.whatsapp) + '" target="_blank" rel="noopener">' + esc(t("sendWa")) + '</a><a class="btn btn-navy btn-small" href="' + esc(l.sms) + '">' + esc(t("sendSms")) + "</a></span>";
+  }
+
+  function planOf(run) {
+    var d = run.steps.filter(function (s) { return s.tool === "decide"; })[0];
+    return d ? d.result : {};
+  }
+
+  function mechanicMessage(page, run) {
+    var plan = planOf(run);
+    var bits = ["EdgeCare · " + page.view.name + ": " + t("act_" + (plan.action || "watch"))];
+    if (run.shop) bits.push(tf("r_part", { part: plan.part || page.view.sku, shop: run.shop.name, km: run.shop.km, price: EdgeLogic.inr(run.shop.price) }));
+    if (run.mech) bits.push(run.mech.name);
+    if (page.view.idle && !plan.stop) bits.push(page.view.idle);
+    return bits.join(" · ");
+  }
+
+  // Facts handed to the language model. It may only explain these; the rules already decided.
+  function agentFacts(page, run) {
+    var plan = planOf(run);
+    return {
+      machine: page.view.name,
+      finding: page.d.pattern,
+      level: page.d.level,
+      confidencePercent: Math.round(page.d.confidence * 100),
+      channelsOutOfLimit: page.d.bad,
+      plan: plan.action,
+      stopMachine: !!plan.stop,
+      part: plan.part || null,
+      shop: run.shop ? run.shop.name + ", " + run.shop.km + " km, ₹" + run.shop.price : null,
+      mechanic: run.mech ? run.mech.name + ", " + run.mech.etaMin + " min, ₹" + run.mech.fee : null,
+      totalCostRupees: run.cost || 0,
+      downtimeLossIfIgnoredRupees: page.loss,
+      idleWindow: page.view.idle || null,
+      waitingFor: run.waiting
+    };
+  }
+
+  // The same explanation without internet: the agent's own reasons, in the chosen language.
+  function localExplain(page, run) {
+    var keep = ["readSensors", "decide", "findPart", "pickMechanic", "askOwner"];
+    var why = ["decide", "askOwner"];
+    return run.steps.filter(function (s) { return keep.indexOf(s.tool) >= 0; }).map(function (s) {
+      var r = stepResult(s);
+      return (r ? r + ". " : "") + (why.indexOf(s.tool) >= 0 ? t(s.why) : "");
+    }).join(" ").replace(/\s+/g, " ").trim();
+  }
+
+  function explainAgent() {
+    var id = state.machineId;
+    var page = present(id);
+    var run = agentContext(page);
+    aiState[id] = { busy: "aiThinking" };
+    render();
+    EdgeAssist.ask("explain", { lang: state.lang, facts: agentFacts(page, run) }).then(function (res) {
+      var text = res && res.text ? res.text : localExplain(page, run);
+      aiState[id] = { text: text, source: res ? "lyzr" : "phone" };
+      speak(text);
+    });
+  }
+
+  function listenAgent() {
+    var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) return;
+    var id = state.machineId;
+    var rec = new Rec();
+    rec.lang = LANGS[state.lang] || "en-IN";
+    rec.maxAlternatives = 3;
+    aiState[id] = { busy: "aiListening" };
+    render();
+    rec.onerror = function () { aiState[id] = { heard: "", unknown: true }; render(); };
+    rec.onresult = function (result) {
+      var alts = [];
+      for (var i = 0; i < result.results[0].length; i++) alts.push(result.results[0][i].transcript);
+      var heard = alts[0] || "";
+      var local = "unknown";
+      for (var j = 0; j < alts.length && local === "unknown"; j++) local = EdgeAssist.intentOf(alts[j]);
+      var page = present(id);
+      var run = agentContext(page);
+      aiState[id] = { heard: heard, busy: "aiThinking" };
+      render();
+      var decide = function (intent, say, source) {
+        if (intent === "approve" || intent === "decline") {
+          aiState[id] = { heard: heard, text: say || "", source: source };
+          agentDecide(intent === "approve");
+          if (say) speak(say);
+        } else {
+          aiState[id] = { heard: heard, unknown: true, text: say || "", source: source };
+          render();
+          if (say) speak(say);
+        }
+      };
+      if (local !== "unknown") { decide(local, "", "phone"); return; }
+      EdgeAssist.ask("understand", { lang: state.lang, heard: heard, facts: agentFacts(page, run) }).then(function (res) {
+        if (res && res.intent) decide(res.intent, res.text, "lyzr");
+        else decide("unknown", "", "phone");
+      });
+    };
+    rec.start();
+  }
+
+  function agentDecide(ap) {
+    var mid = state.machineId;
+    state.agent[mid] = Object.assign({}, state.agent[mid], { approved: ap });
+    var pg = present(mid);
+    var run = agentContext(pg);
+    logsOf(mid).unshift({ tag: "info", title: t("agent"), detail: t(ap ? "t_ownerApproved" : "t_ownerDeclined") + " · " + EdgeLogic.inr(run.cost || 0), age: 0 });
+    if (ap && run.mech) {
+      if (!state.sms[mid]) state.sms[mid] = [];
+      state.sms[mid].unshift({ mode: "agent", text: mechanicMessage(pg, run) });
+    }
+    save();
+    announce(t(ap ? "t_ownerApproved" : "t_ownerDeclined"));
+    render({ focus: "#page-title" });
+  }
+
   function agentPage(page) {
     var id = page.view.id;
     var run = agentContext(page);
@@ -668,11 +794,21 @@
     } else if (run.waiting === "repair") {
       buttons = '<button class="btn btn-orange" type="button" data-act="agent-repaired">' + esc(t("agentRepaired")) + "</button>";
     }
+    if (run.waiting === "approval" && canListen()) {
+      buttons += '<button class="btn btn-orange" type="button" data-act="ai-voice">' + ICONS.speaker + esc(t("aiVoice")) + "</button>";
+    }
     if (state.agent[id]) buttons += '<button class="btn btn-navy" type="button" data-act="agent-reset">' + esc(t("agentReset")) + "</button>";
+    var ai = aiState[id] || {};
+    var aiBox = (ai.heard ? '<p class="caption">' + esc(tf("aiHeard", { text: ai.heard })) + (ai.unknown ? " · " + esc(t("aiUnknown")) : "") + "</p>" : "") +
+      (ai.busy ? '<p class="caption" role="status">' + esc(t(ai.busy)) + "</p>" : "") +
+      (ai.text ? '<article class="panel ai-panel"><p>' + esc(ai.text) + '</p><p class="note">' + esc(t(ai.source === "lyzr" ? "aiFromLyzr" : "aiFromPhone")) + "</p></article>" : "");
+    var sent = run.steps.some(function (s) { return s.tool === "sendSms"; });
     return back(id) + '<h1 id="page-title" tabindex="-1">' + esc(t("agentTitle")) + "</h1>" +
       '<p class="meta">' + esc(page.view.name + " · " + page.view.place) + "</p>" +
       '<p class="note">' + esc(t("agentIntro")) + "</p>" +
+      '<div class="actions"><button class="btn btn-navy" type="button" data-act="ai-explain">' + esc(t("aiExplain")) + "</button></div>" + aiBox +
       '<ol class="steps">' + steps + "</ol>" +
+      (sent ? '<article class="panel"><h2>' + esc(t("t_sendSms")) + "</h2><p>" + esc(mechanicMessage(page, run)) + "</p>" + shareRow(mechanicMessage(page, run)) + '<p class="note">' + esc(t("smsReal")) + "</p></article>" : "") +
       (buttons ? '<div class="actions">' + buttons + "</div>" : "") +
       '<p class="note">' + esc(t("agentSim")) + "</p>";
   }
@@ -778,10 +914,11 @@
   }
 
   function shell() {
-    var page = state.view === "nameplate" || state.view === "learn" ? null : present(state.machineId);
+    var page = state.view === "nameplate" || state.view === "learn" || state.view === "live" ? null : present(state.machineId);
     var body;
     if (state.view === "nameplate") body = nameplate();
     else if (state.view === "learn") body = learnPage();
+    else if (state.view === "live") body = window.EdgeLiveUI ? window.EdgeLiveUI.page() : "";
     else if (!page) body = "<p>" + esc(t("back")) + "</p>";
     else if (state.view === "home") body = home(page);
     else if (state.view === "diagnostics") body = diagnostics(page);
@@ -800,6 +937,7 @@
     var skip = document.querySelector(".skip");
     if (skip) skip.textContent = t("skip");
     document.getElementById("app").innerHTML = shell();
+    if (state.view === "live" && window.EdgeLiveUI) window.EdgeLiveUI.paint();
     var focus = opts && opts.focus;
     if (focus) {
       var el = document.querySelector(focus);
@@ -934,19 +1072,11 @@
       announce(text);
       render();
     } else if (action === "agent-approve" || action === "agent-decline") {
-      var mid = state.machineId;
-      var ap = action === "agent-approve";
-      state.agent[mid] = Object.assign({}, state.agent[mid], { approved: ap });
-      var pg = present(mid);
-      var run = agentContext(pg);
-      logsOf(mid).unshift({ tag: "info", title: t("agent"), detail: t(ap ? "t_ownerApproved" : "t_ownerDeclined") + " · " + EdgeLogic.inr(run.cost || 0), age: 0 });
-      if (ap && run.mech) {
-        if (!state.sms[mid]) state.sms[mid] = [];
-        state.sms[mid].unshift({ mode: "agent", text: tf("r_sms", { name: run.mech.name }) + " · " + pg.view.name + (run.shop ? " · " + run.shop.name : "") });
-      }
-      save();
-      announce(t(ap ? "t_ownerApproved" : "t_ownerDeclined"));
-      render({ focus: "#page-title" });
+      agentDecide(action === "agent-approve");
+    } else if (action === "ai-explain") {
+      explainAgent();
+    } else if (action === "ai-voice") {
+      listenAgent();
     } else if (action === "agent-repaired") {
       state.agent[state.machineId] = Object.assign({}, state.agent[state.machineId], { repaired: true });
       var done = agentContext(present(state.machineId));
@@ -956,6 +1086,7 @@
       render({ focus: "#page-title" });
     } else if (action === "agent-reset") {
       delete state.agent[state.machineId];
+      delete aiState[state.machineId];
       save();
       render({ focus: "#page-title" });
     } else if (action === "remove") {
@@ -1055,9 +1186,15 @@
     state.caption = "";
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     readHash();
+    if (state.view !== "live" && window.EdgeLiveUI && window.EdgeLiveUI.running()) window.EdgeLiveUI.stop();
     render({ focus: pendingFocus || "#page-title" });
     pendingFocus = null;
   });
+
+  window.EdgeApp = {
+    state: state, t: t, tf: tf, esc: esc, render: render, announce: announce,
+    speechLang: function () { return LANGS[state.lang] || "en-IN"; }
+  };
 
   load();
   if (!location.hash) location.replace("#/m01");
