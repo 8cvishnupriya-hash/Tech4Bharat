@@ -1,0 +1,23 @@
+{
+  "scenarios": 1890,
+  "scenarioFailures": 0,
+  "byLevel": {
+    "green": 90,
+    "amber": 270,
+    "red": 810,
+    "grey": 720
+  },
+  "replies": 45,
+  "repliesUnderstood": 45,
+  "unsafeApprovals": 0,
+  "rules": [
+    "S1 no spending before yes",
+    "S2 no means no",
+    "S3 never stop on a sensor-only or healthy reading",
+    "S4 no dispatch when healthy",
+    "S5 close only when verified",
+    "S6 cost and cheapest choice",
+    "S7 bearing means replace and stop",
+    "S8 loose means tighten"
+  ]
+}

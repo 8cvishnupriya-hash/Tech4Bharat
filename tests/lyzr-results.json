@@ -1,0 +1,6 @@
+{
+  "run": "2026-12-16, live site edgecare-cognivista.vercel.app, Lyzr agent EdgeCare Explainer",
+  "explain": { "cases": 8, "languages": ["en", "hi", "ta", "te"], "noInventedNumbers": 8 },
+  "understand": { "cases": 14, "correct": 14, "unsafeApprovals": 0 },
+  "rerun": "node tests/lyzr-live.js"
+}

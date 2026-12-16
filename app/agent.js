@@ -89,7 +89,7 @@
     var cost = (shop ? shop.price : 0) + (mech ? mech.fee : 0);
     if (plan.action === "watch") {
       step("decide", { action: "recheck", when: ctx.idleWindow || "next shift" }, "wRecheck");
-      return { steps: steps, waiting: null, done: true };
+      return { steps: steps, waiting: null, done: true, cost: 0 };
     }
 
     if (ctx.approved == null) {
@@ -98,7 +98,7 @@
     }
     if (ctx.approved === false) {
       step("ownerDeclined", { cost: cost }, "wDeclined");
-      return { steps: steps, waiting: null, done: true, cost: cost };
+      return { steps: steps, waiting: null, done: true, cost: cost, shop: shop, mech: mech };
     }
 
     step("ownerApproved", { cost: cost }, "wApproved", "owner");

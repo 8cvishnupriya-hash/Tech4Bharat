@@ -107,6 +107,17 @@ On the agent page, **Explain in my language** and **Answer by voice** use a **Ly
 
 This split is a safety feature. A model can phrase things badly; it cannot change a price, stop a machine or spend money.
 
+### Tested, not just claimed
+
+| Test | Result | Re-run |
+|---|---|---|
+| Agent scenarios: 7 sensor patterns × PM/trend × tap test × shops × mechanics × owner yes/no/none × repair outcome | **1,890 / 1,890 pass** all 8 safety rules | `node tests/agent-scenarios.js` |
+| Owner replies understood on the phone, no internet (EN, HI, TA, TE, incl. "yes but not today") | **45 / 45**, **0** no-or-maybe read as yes | same |
+| Lyzr agent, live: explanations in 4 languages | **8 / 8** with no invented number | `node tests/lyzr-live.js` |
+| Lyzr agent, live: spoken replies incl. questions and hedges | **14 / 14** correct, **0** unsafe approvals | same |
+
+The 8 safety rules: no spending before the owner's yes; a no means nothing is sent; never stop a machine on a sensor-only or healthy reading; no dispatch when healthy; close a ticket only when readings are back to normal; cost is exactly part + visit and the choices are cheapest once travel and waiting count; a bearing pattern means replace and stop; a loose machine means tighten. Results: [`tests/agent-results.json`](tests/agent-results.json), [`tests/lyzr-results.json`](tests/lyzr-results.json).
+
 **Without internet both still work**: the explanation is built from the agent's own step reasons, and yes/no words in four languages are understood on the phone ([`app/assist.js`](app/assist.js)). Setup: [`LYZR_SETUP.md`](LYZR_SETUP.md).
 
 ## What is real and what is simulated
@@ -279,6 +290,8 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 | [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (9 slides; [`.pptx`](EdgeCare_Pitch.pptx) to edit) |
 | [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
+| [`tests/agent-scenarios.js`](tests/agent-scenarios.js) | 1,890 agent scenarios against 8 safety rules, and 45 spoken replies |
+| [`tests/lyzr-live.js`](tests/lyzr-live.js) | Live check that the Lyzr agent invents no numbers and never mistakes a no for a yes |
 | [`tools/features.py`](tools/features.py) | Turns the raw Paderborn recordings into the features the app uses |
 | [`app/api/agent.js`](app/api/agent.js) | The only server code: passes a fixed request to the Lyzr agent, key kept on the server |
 | [`LYZR_SETUP.md`](LYZR_SETUP.md) | How to connect the Lyzr agent in 10 minutes |

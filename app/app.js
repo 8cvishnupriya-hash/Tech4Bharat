@@ -755,10 +755,11 @@
           if (say) speak(say);
         }
       };
-      if (local !== "unknown") { decide(local, "", "phone"); return; }
+      // Online: the Lyzr agent reads the whole sentence ("yes but not today" is not a yes).
+      // Offline or no answer: yes/no words on the phone, where any hedge or "no" word wins.
       EdgeAssist.ask("understand", { lang: state.lang, heard: heard, facts: agentFacts(page, run) }).then(function (res) {
         if (res && res.intent) decide(res.intent, res.text, "lyzr");
-        else decide("unknown", "", "phone");
+        else decide(local, "", "phone");
       });
     };
     rec.start();

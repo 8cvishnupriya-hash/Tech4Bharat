@@ -11,6 +11,11 @@
  * Messages leave the phone for real through WhatsApp or SMS links: one tap by the owner sends them.
  */
 (function (root) {
+  // Hedged answers are never a yes: "yes but not today", "not sure", "maybe".
+  var HEDGE = {
+    latin: ["but", "not sure", "maybe", "later", "ask", "tomorrow", "not today", "lekin", "magar", "shayad", "kal", "aana", "naalaiku", "repu"],
+    script: ["लेकिन", "मगर", "शायद", "कल", "ஆனா", "நாளைக்கு", "కానీ", "రేపు"]
+  };
   var WORDS = {
     decline: {
       latin: ["no", "nope", "not now", "later", "dont", "don't", "do not", "stop", "wait", "cancel",
@@ -47,6 +52,7 @@
     var text = String(heard || "").toLowerCase().trim();
     if (!text) return "unknown";
     if (has(text, WORDS.decline.latin, true) || has(text, WORDS.decline.script, false)) return "decline";
+    if (has(text, HEDGE.latin, true) || has(text, HEDGE.script, false)) return "unknown";
     if (has(text, WORDS.approve.latin, true) || has(text, WORDS.approve.script, false)) return "approve";
     return "unknown";
   }
