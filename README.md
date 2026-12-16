@@ -348,7 +348,7 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 | The kit does not stream into the app yet | The phone sensor is the live input today; ESP32 streaming is next |
 | One bearing missed (B12) | Reported in the test table; we are looking at learning-window length |
 | The phone cannot catch early bearing wear | It hears up to about 25–50 Hz; early wear needs the kit's accelerometer |
-| No MSME owner interviews yet | The ₹31,700 example is assumptions; one real owner's figure replaces it |
+| Downtime figures not yet confirmed by factory owners | The ₹31,700 example is assumptions; one real owner's figure replaces it |
 | Three-phase current sensing not tested on a motor | Clamp CT design is chosen; test on a real three-phase motor is next |
 | The bearing rule's 90% confidence is untested on current | The Paderborn recordings have no motor current |
 
@@ -359,8 +359,8 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 | Path | Keep it because |
 |---|---|
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
-| [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (12 slides, made in Canva) |
-| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:55, 1080p): what is new on 16 Dec, then the full walkthrough |
+| [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (21 slides, made in Canva) |
+| [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:53, 1080p): what is new on 16 Dec, then the full walkthrough |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
 | [`tests/agent-scenarios.js`](tests/agent-scenarios.js) | 1,890 agent scenarios against 8 safety rules, and 45 spoken replies |
 | [`tests/lyzr-live.js`](tests/lyzr-live.js) | Live check that the Lyzr agent invents no numbers and never mistakes a no for a yes |
