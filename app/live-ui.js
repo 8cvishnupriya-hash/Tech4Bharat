@@ -275,4 +275,7 @@
   });
 
   window.EdgeLiveUI = { page: page, paint: paint, stop: stop, running: function () { return S.running; } };
+
+  // app.js renders before this file loads, so a direct link to #/live needs one more render.
+  if (window.EdgeApp && window.EdgeApp.state.view === "live") window.EdgeApp.render({ focus: "#page-title" });
 })();

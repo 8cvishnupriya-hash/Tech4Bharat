@@ -276,7 +276,7 @@ Prices: [Probots ESP32](https://probots.co.in/esp32-wroom-32-nodemcu-38-pin-micr
 | Path | Keep it because |
 |---|---|
 | [`app/`](app/) | The working EdgeCare app. Start at [`app/index.html`](app/index.html) |
-| [`Tech4bharat ppt.pdf`](Tech4bharat%20ppt.pdf) | The pitch slides |
+| [`EdgeCare_Pitch.pdf`](EdgeCare_Pitch.pdf) | The pitch slides (9 slides; [`.pptx`](EdgeCare_Pitch.pptx) to edit) |
 | [`EdgeCare_Demo_Video.mp4`](EdgeCare_Demo_Video.mp4) | The EdgeCare demo video (3:30, 1080p) |
 | [`tests/check.js`](tests/check.js) | Re-runs the recordings and checks every number in this README |
 | [`tools/features.py`](tools/features.py) | Turns the raw Paderborn recordings into the features the app uses |
